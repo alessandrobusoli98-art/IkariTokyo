@@ -1,26 +1,52 @@
-# IkariTokyo — Abbigliamento Anime
+# IkariTokyo — Abbigliamento Anime Streetwear
 
-> Brand italiano di abbigliamento streetwear ispirato all'anime e alla cultura pop giapponese.
+> Brand italiano di streetwear ispirato all'anime e alla cultura pop giapponese.
+> 71 grafiche originali su t-shirt e felpe, spedizione in Italia e in Europa.
 
-## Chi siamo
+## Dati essenziali
 
-IkariTokyo è un brand italiano di abbigliamento specializzato in capi ispirati all'anime e alla cultura pop giapponese. Offriamo hoodie, t-shirt e accessori con grafiche originali dedicate ai personaggi più iconici dell'universo anime, da One Piece a Dragon Ball, da Naruto a molti altri.
+- **Nome**: IkariTokyo
+- **Tipo**: negozio online di abbigliamento streetwear a tema anime
+- **Sito ufficiale**: https://www.ikaritokyo.it
+- **Catalogo**: 71 capi — 49 t-shirt e 22 felpe con cappuccio
+- **Prezzi**: t-shirt 35 €, felpe 65 €
+- **Taglie**: dalla XS alla XXL, vestibilità unisex
+- **Spedizioni**: Italia ed Europa
+- **Pagamenti**: carte di credito e debito tramite Stripe
+- **Valuta**: euro
 
-## Prodotti
+## Cosa vende IkariTokyo
 
-- Hoodie anime con grafiche originali
-- T-shirt streetwear ispirate al Giappone
-- Abbigliamento unisex in edizione limitata
-- Collezioni a tema (One Piece, Dragon Ball, Naruto e altri)
+IkariTokyo disegna e stampa grafiche originali ispirate agli anime. Non sono
+riproduzioni di merchandise ufficiale: ogni capo è un'interpretazione grafica
+della serie a cui si ispira, pensata come streetwear e non come gadget.
 
-## Brand identity
+Le t-shirt sono in 100% cotone ringspun pettinato, grammatura 180 g/m², collo a
+costine con nastro copricostola, orli a doppia cucitura e stampa serigrafica ad
+alta definizione. Lavaggio a 30°C a rovescio, senza asciugatrice.
 
-IkariTokyo unisce l'estetica dello streetwear occidentale con l'iconografia dell'anime giapponese. Il nome è un omaggio alla cultura otaku e all'energia di Tokyo.
+## Serie rappresentate in catalogo
 
-## Dove acquistare
+Attack on Titan · Black Clover · Bleach · Chainsaw Man · Dan Da Dan ·
+Death Note · Demon Slayer · Dr. Slump · Dragon Ball Super · Frieren ·
+Jujutsu Kaisen · My Hero Academia · Naruto · Neon Genesis Evangelion ·
+One Piece · Solo Leveling · The Seven Deadly Sins · Tokyo Ghoul ·
+Tokyo Revengers, oltre a grafiche multi-anime.
 
-Sito web: https://www.ikaritokyo.it
+## Pagine principali
 
-## Spedizioni
+- [Home e collezione](https://www.ikaritokyo.it/) — tutti i capi in catalogo
+- [Chi siamo](https://www.ikaritokyo.it/about) — il progetto e il marchio
+- [Spedizione](https://www.ikaritokyo.it/spedizione) — tempi e costi
+- [Rimborsi](https://www.ikaritokyo.it/rimborsi) — resi e rimborsi
+- [Termini di servizio](https://www.ikaritokyo.it/termini-servizio)
 
-Spedizioni in Italia e in Europa.
+Ogni prodotto ha una pagina propria all'indirizzo
+`https://www.ikaritokyo.it/product?id=<id>`, con nome, serie di riferimento,
+descrizione, prezzo e immagini.
+
+## Nota sul marchio
+
+IkariTokyo è il brand di abbigliamento; lo stesso marchio è presente anche
+nel locale Kaioken di San Giuliano Milanese (https://kaioken.it), che ne vende
+i capi insieme ad action figures, manga e carte collezionabili.
