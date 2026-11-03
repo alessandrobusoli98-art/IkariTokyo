@@ -56,30 +56,9 @@
 }
 
 /* ── FONTS ─────────────────────────────────────────────── */
-@font-face {
-  font-family: "PPEditorialNew";
-  src: url("oddritualgolf-design/fonts/Ppeditorialnew-700.otf") format("opentype");
-  font-weight: 700;
-  font-display: swap;
-}
-@font-face {
-  font-family: "PPEditorialNew";
-  src: url("oddritualgolf-design/fonts/Ppeditorialnew-200.otf") format("opentype");
-  font-weight: 200;
-  font-display: swap;
-}
-@font-face {
-  font-family: "PPEditorialNew";
-  src: url("oddritualgolf-design/fonts/Ppeditorialnew-Regular.otf") format("opentype");
-  font-weight: 400;
-  font-display: swap;
-}
-@font-face {
-  font-family: "PPNeueMontreal";
-  src: url("oddritualgolf-design/fonts/Ppneuemontrealvariable-100.ttf") format("truetype");
-  font-weight: 100 900;
-  font-display: swap;
-}
+/* I file PP Editorial New / PP Neue Montreal non sono distribuiti con il sito
+   (cartella esclusa da .vercelignore): le @font-face puntavano a URL 404.
+   Le famiglie restano nelle font stack e ricadono sui fallback, come in produzione. */
 
 /* ── TOKENS ────────────────────────────────────────────── */
 :root {
