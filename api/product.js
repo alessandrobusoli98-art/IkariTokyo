@@ -74,7 +74,7 @@ function headForProduct(p) {
     `<meta name="twitter:title" content="${esc(title)}">`,
     `<meta name="twitter:description" content="${esc(desc)}">`,
     `<meta name="twitter:image" content="${esc(image)}">`,
-    `<script type="application/ld+json">${JSON.stringify(ld)}</script>`
+    `<script type="application/ld+json">${JSON.stringify(ld).replace(/</g, '\\u003c')}</script>`
   ].join('\n  ');
 }
 

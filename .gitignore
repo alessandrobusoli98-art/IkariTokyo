@@ -8,3 +8,7 @@ oddritualgolf-design/
 .DS_Store
 ._*
 node_modules
+.env*
+!.env.example
+*credentials*
+.next

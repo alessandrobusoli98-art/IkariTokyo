@@ -206,11 +206,16 @@ const handler = async (req, res) => {
     event = stripe.webhooks.constructEvent(rawBody, sig, ENDPOINT_SECRET);
   } catch (err) {
     console.error('[webhook] Verifica firma fallita:', err.message);
-    return res.status(400).json({ error: `Webhook Error: ${err.message}` });
+    return res.status(400).json({ error: 'Firma non valida' });
   }
 
   if (event.type === 'checkout.session.completed') {
     const session = event.data.object;
+    // Con metodi asincroni "completed" può arrivare prima dell'incasso: niente conferme finché non è pagato.
+    if (session.payment_status && session.payment_status !== 'paid') {
+      console.log('[webhook] Sessione completata ma non pagata:', session.id, session.payment_status);
+      return res.status(200).json({ received: true });
+    }
     try {
       const lineItems = await stripe.checkout.sessions.listLineItems(session.id, { limit: 100 });
       const items = lineItems.data.map((li) => ({
