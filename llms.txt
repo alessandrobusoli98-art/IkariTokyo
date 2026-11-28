@@ -40,6 +40,7 @@ Tokyo Revengers, oltre a grafiche multi-anime.
 - [Spedizione](https://www.ikaritokyo.it/spedizione) — tempi e costi
 - [Rimborsi](https://www.ikaritokyo.it/rimborsi) — resi e rimborsi
 - [Termini di servizio](https://www.ikaritokyo.it/termini-servizio)
+- [Privacy policy](https://www.ikaritokyo.it/privacy-policy)
 
 Ogni prodotto ha una pagina propria all'indirizzo
 `https://www.ikaritokyo.it/product?id=<id>`, con nome, serie di riferimento,

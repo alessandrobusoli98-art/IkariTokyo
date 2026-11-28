@@ -43,6 +43,9 @@ function headForProduct(p) {
   const ld = {
     '@context': 'https://schema.org',
     '@type': 'Product',
+    '@id': url,
+    url,
+    sku: p.id,
     name: `${p.name} — ${typeLabel}${seriesPart}`,
     image: [p.imgB, p.imgW].filter(Boolean),
     description: plain(p.desc),
@@ -56,6 +59,15 @@ function headForProduct(p) {
       availability: 'https://schema.org/InStock',
       itemCondition: 'https://schema.org/NewCondition'
     }
+  };
+  const breadcrumb = {
+    '@context': 'https://schema.org',
+    '@type': 'BreadcrumbList',
+    itemListElement: [
+      { '@type': 'ListItem', position: 1, name: 'Home', item: `${SITE}/` },
+      { '@type': 'ListItem', position: 2, name: 'Shop', item: `${SITE}/product` },
+      { '@type': 'ListItem', position: 3, name: `${p.name} — ${typeLabel}`, item: url }
+    ]
   };
   return [
     `<title>${esc(title)}</title>`,
@@ -74,7 +86,8 @@ function headForProduct(p) {
     `<meta name="twitter:title" content="${esc(title)}">`,
     `<meta name="twitter:description" content="${esc(desc)}">`,
     `<meta name="twitter:image" content="${esc(image)}">`,
-    `<script type="application/ld+json">${JSON.stringify(ld).replace(/</g, '\\u003c')}</script>`
+    `<script type="application/ld+json">${JSON.stringify(ld).replace(/</g, '\\u003c')}</script>`,
+    `<script type="application/ld+json">${JSON.stringify(breadcrumb).replace(/</g, '\\u003c')}</script>`
   ].join('\n  ');
 }
 
@@ -93,7 +106,7 @@ function headForCatalog() {
     `<meta property="og:title" content="${esc(title)}">`,
     `<meta property="og:description" content="${esc(desc)}">`,
     `<meta property="og:url" content="${esc(url)}">`,
-    `<meta property="og:image" content="${SITE}/assets/og-image.jpg">`,
+    `<meta property="og:image" content="https://res.cloudinary.com/do2eltwlu/image/upload/w_1200,h_630,c_fill,f_jpg,q_auto/assets/images/t-shirt-landscape/cyberpunk-view.png">`,
     `<meta name="twitter:card" content="summary_large_image">`
   ].join('\n  ');
 }
