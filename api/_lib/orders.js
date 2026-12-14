@@ -41,11 +41,22 @@ function sizeOf(product) {
   return m ? m[1].toUpperCase() : '';
 }
 
+/* T-Shirt o Felpa: dall'id del catalogo (ts-/hd-), altrimenti dal nome che la cassa compone ("… — Felpa"). */
+function categoryOf(productId, name) {
+  if (/^hd-/.test(productId)) return 'felpa';
+  if (/^ts-/.test(productId)) return 'tshirt';
+  return /—\s*felpa\s*$/i.test(name || '') ? 'felpa' : 'tshirt';
+}
+
 function mapLineItem(li) {
   const product = li.price && typeof li.price.product === 'object' ? li.price.product : null;
   const image = product && Array.isArray(product.images) && product.images[0] ? product.images[0] : '';
+  const productId = product && product.metadata && product.metadata.product_id ? String(product.metadata.product_id) : '';
+  const name = li.description || (product && product.name) || 'Articolo';
   return {
-    name: li.description || (product && product.name) || 'Articolo',
+    name,
+    productId,
+    cat: categoryOf(productId, name),
     size: sizeOf(product),
     qty: li.quantity || 1,
     unitAmount: li.price ? li.price.unit_amount : null,
@@ -130,4 +141,4 @@ function buildOrder(session, items) {
   };
 }
 
-module.exports = { CARRIERS, META, fetchItems, buildOrder, mapLineItem };
+module.exports = { CARRIERS, META, fetchItems, buildOrder, mapLineItem, categoryOf };
