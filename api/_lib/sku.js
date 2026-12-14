@@ -92,4 +92,25 @@ function skuOf(productId, size) {
   return size ? `${base}-${String(size).toUpperCase()}` : base;
 }
 
-module.exports = { PRODOTTI, BY_ID, skuOf };
+/* Gli ordini arrivati prima degli SKU non hanno product_id: il prodotto si riconosce
+ * dal file del mockup nella foto dell'articolo o, in mancanza, dal nome "Nome — Tipo".
+ * Un nome che corrisponde a più prodotti non viene indovinato. */
+const fileDi = (u) => String(u || '').split('?')[0].split('/').pop().toLowerCase();
+const BY_FILE = new Map(PRODOTTI.map((p) => [fileDi(p.mockup), p]));
+const norm = (s) => String(s || '').toLowerCase().replace(/[‐-―]/g, '—').replace(/\s+/g, ' ').trim();
+const BY_NOME = new Map();
+for (const p of PRODOTTI) {
+  const k = norm(`${p.nome} — ${p.tipo}`);
+  BY_NOME.set(k, BY_NOME.has(k) ? null : p);
+}
+
+/** L'id del prodotto di una riga d'ordine ({ productId, name, image }), o '' se non si riconosce. */
+function productIdOf(item) {
+  if (!item) return '';
+  if (item.productId && BY_ID.has(item.productId)) return item.productId;
+  const f = fileDi(item.image);
+  const p = (f && BY_FILE.get(f)) || BY_NOME.get(norm(item.name)) || null;
+  return p ? p.id : item.productId || '';
+}
+
+module.exports = { PRODOTTI, BY_ID, skuOf, productIdOf };

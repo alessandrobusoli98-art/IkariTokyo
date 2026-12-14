@@ -13,7 +13,7 @@
  */
 const fs = require('fs/promises');
 const path = require('path');
-const { BY_ID, skuOf } = require('./sku.js');
+const { BY_ID, skuOf, productIdOf } = require('./sku.js');
 const { sendMail, orderNumber, emailShell, esc, BRAND, addressLines, label, OWNER_TO } = require('./email.js');
 
 const DIR = path.join(__dirname, '..', '_grafiche');
@@ -44,8 +44,9 @@ async function scarica(url) {
 function righe(order) {
   const map = new Map();
   for (const i of order.items || []) {
-    const p = BY_ID.get(i.productId) || null;
-    const sku = skuOf(i.productId || '', i.size);
+    const id = productIdOf(i);
+    const p = BY_ID.get(id) || null;
+    const sku = skuOf(id, i.size);
     const r = map.get(sku) || { sku, p, item: i, qty: 0 };
     r.qty += i.qty || 1;
     map.set(sku, r);

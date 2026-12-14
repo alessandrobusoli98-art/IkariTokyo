@@ -26,7 +26,7 @@ const crypto = require('crypto');
 const { META, CARRIERS, SESSION_EXPAND, fetchItems, buildOrder } = require('./orders.js');
 const { sendMail, shippedNotification, isMailConfigured } = require('./email.js');
 const { riconosciProvincia } = require('./insights.js');
-const { skuOf } = require('./sku.js');
+const { skuOf, productIdOf } = require('./sku.js');
 
 const BASE = 'https://panel.sendcloud.sc/api';
 const env = (k) => String(process.env[k] || '').trim();
@@ -139,7 +139,7 @@ function orderPayload(order) {
       order_items: order.items.map((i, n) => ({
         item_id: `${order.paymentIntentId}-${n + 1}`,
         ...(i.productId ? { product_id: i.productId } : {}),
-        ...(i.productId ? { sku: skuOf(i.productId, i.size) } : {}),
+        ...(productIdOf(i) ? { sku: skuOf(productIdOf(i), i.size) } : {}),
         name: i.name,
         ...(i.size ? { description: `Taglia ${i.size}` } : {}),
         ...(i.image && /^https:\/\//.test(i.image) && i.productId ? { image_url: i.image } : {}),
