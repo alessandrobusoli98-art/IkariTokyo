@@ -614,3 +614,7 @@ body { background: #fff; }
   .ck-form-col { padding: 24px 16px 72px; }
   .ck-section-title { font-size: 15px; }
 }
+
+/* Barra spedizione gratuita (free-shipping.js) */
+.ck-free-ship { margin: 0 0 18px; }
+.ck-free-ship:empty { display: none; }

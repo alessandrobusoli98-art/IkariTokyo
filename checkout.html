@@ -172,7 +172,7 @@
               <span class="ck-shipping-name">Spedizione Standard</span>
               <span class="ck-shipping-eta">5–8 giorni lavorativi</span>
             </div>
-            <span class="ck-shipping-price">€5.90</span>
+            <span class="ck-shipping-price" id="ckStandardPrice">€5.90</span>
           </label>
           <label class="ck-shipping-option">
             <input type="radio" name="shipping" value="express">
@@ -277,6 +277,7 @@
           </div>
 
           <!-- Totals -->
+          <div class="ck-free-ship" id="ckFreeShip"></div>
           <div class="ck-totals">
             <div class="ck-totals-row">
               <span>Subtotale</span>
@@ -309,6 +310,7 @@
     <span>© 2026 IkariTokyo</span>
   </footer>
 
+  <script src="free-shipping.js"></script>
   <script src="checkout.js"></script>
 </body>
 </html>

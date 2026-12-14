@@ -86,14 +86,15 @@
         <aside class="cart-page-summary">
           <div class="cart-summary-card">
             <h2 class="cart-summary-title">RIEPILOGO ORDINE</h2>
+            <div class="cart-free-ship" id="cartFreeShip"></div>
 
             <div class="cart-summary-row">
               <span>Subtotale</span>
               <span id="cartSubtotal">€0</span>
             </div>
             <div class="cart-summary-row cart-summary-row-muted">
-              <span>Spedizione</span>
-              <span>Calcolata al checkout</span>
+              <span>Spedizione Standard</span>
+              <span id="cartShipping">€5,90</span>
             </div>
 
             <div class="cart-summary-divider"></div>
@@ -171,6 +172,7 @@
   <!-- ══ TOAST ══════════════════════════════════════════════ -->
   <div class="toast" id="toast"></div>
 
+  <script src="free-shipping.js"></script>
   <script src="cart.js"></script>
 </body>
 </html>

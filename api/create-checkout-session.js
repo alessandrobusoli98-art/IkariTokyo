@@ -23,6 +23,12 @@ const MAX_RIGHE = 30;
 const MAX_PEZZI_RIGA = 10;
 const MAX_PEZZI = 50;
 
+// Spedizione, in centesimi. Le stesse cifre stanno in free-shipping.js (carrello)
+// e in spedizione.html: se cambiano qui, vanno cambiate anche lì.
+const SPEDIZIONE_STANDARD = 590;
+const SPEDIZIONE_EXPRESS = 1290;
+const SPEDIZIONE_GRATIS_SOPRA = 6999; // Standard gratuita per subtotali sopra 69,99 €
+
 /* Freno ai tentativi a raffica per indirizzo: vive nella memoria dell'istanza. */
 const tentativi = new Map();
 function troppiTentativi(ip) {
@@ -113,10 +119,17 @@ module.exports = async (req, res) => {
     const skipShipping = testMode && body.skipShipping === true;
     const origin = originFor(req);
 
+    // Spedizione Standard gratuita sopra la soglia, calcolata sui prezzi del
+    // catalogo (non su quelli del browser). Express resta sempre a pagamento.
+    const subtotale = lineItems.reduce((s, li) => s + li.price_data.unit_amount * li.quantity, 0);
+    const standardGratis = subtotale > SPEDIZIONE_GRATIS_SOPRA;
+
     const session = await stripe.checkout.sessions.create({
       payment_method_types: ['card'],
       line_items: lineItems,
       mode: 'payment',
+      // Codici sconto Stripe (es. i SCUSA15-… mandati dalla dashboard).
+      allow_promotion_codes: true,
       ...(emailValida ? { customer_email: email } : {}),
       success_url: `${origin}/success.html?session_id={CHECKOUT_SESSION_ID}`,
       cancel_url: `${origin}/checkout.html`,
@@ -128,8 +141,8 @@ module.exports = async (req, res) => {
           {
             shipping_rate_data: {
               type: 'fixed_amount',
-              fixed_amount: { amount: 590, currency: 'eur' },
-              display_name: 'Spedizione Standard',
+              fixed_amount: { amount: standardGratis ? 0 : SPEDIZIONE_STANDARD, currency: 'eur' },
+              display_name: standardGratis ? 'Spedizione Standard gratuita' : 'Spedizione Standard',
               delivery_estimate: {
                 minimum: { unit: 'business_day', value: 5 },
                 maximum: { unit: 'business_day', value: 8 },
@@ -139,7 +152,7 @@ module.exports = async (req, res) => {
           {
             shipping_rate_data: {
               type: 'fixed_amount',
-              fixed_amount: { amount: 1290, currency: 'eur' },
+              fixed_amount: { amount: SPEDIZIONE_EXPRESS, currency: 'eur' },
               display_name: 'Spedizione Express',
               delivery_estimate: {
                 minimum: { unit: 'business_day', value: 2 },

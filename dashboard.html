@@ -113,6 +113,8 @@
     .who { font-size: 14px; line-height: 1.55; word-break: break-word; }
     .row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
     .shipbox { background: var(--bg); padding: 14px; margin-top: 6px; }
+    .delaybox { margin-top: 14px; padding-top: 12px; border-top: 1px dashed var(--line, #e5e5e5); }
+    .delaybox p { margin: 0 0 8px; font-size: 13px; }
     .shipbox .two { display: grid; grid-template-columns: minmax(150px, 1fr) 1.3fr; gap: 10px; }
     .shipbox .field { margin-bottom: 10px; }
     .check { display: flex; gap: 8px; align-items: center; font-size: 14px; margin: 2px 0 12px; cursor: pointer; }
@@ -343,9 +345,12 @@
     const s = o.shipment;
     const carrierOpts = Object.entries(state.carriers).map(([k, v]) => `<option value="${k}"${k === (s.carrier || 'poste') ? ' selected' : ''}>${esc(v)}</option>`).join('');
 
+    const canMail = o.customerEmail && state.mail;
     let ship = '';
     if (o.status === 'rimborsato') {
-      ship = `<p class="muted">Rimborsato ${eur(o.refunded)}: niente da spedire.</p>`;
+      ship = `<p class="muted">Rimborsato ${eur(o.refunded)}: niente da spedire.</p>
+        <p class="muted">${s.refundEmailAt ? 'Email di rimborso inviata il ' + esc(day(s.refundEmailAt)) : 'Email di rimborso non inviata'}</p>
+        ${canMail ? `<div class="row"><button class="btn small ghost" data-act="refund-email" data-id="${esc(o.id)}" type="button">${s.refundEmailAt ? 'Reinvia email rimborso' : 'Invia email rimborso'}</button></div>` : ''}`;
     } else if (o.status === 'spedito') {
       ship = `<div class="shipped">
           Spedito il ${esc(day(s.shippedAt))} con <b>${esc(s.carrierName || '—')}</b>${s.shippedBy ? ` <span class="muted">· da ${esc(s.shippedBy)}</span>` : ''}<br>
@@ -365,7 +370,14 @@
           <label class="field"><span>Link tracciamento · facoltativo, per Poste/DHL/UPS si crea da solo</span><input name="trackingUrl" type="url" placeholder="https://…"></label>
           ${o.customerEmail ? `<label class="check"><input type="checkbox" name="notify" ${state.mail ? 'checked' : 'disabled'}> Invia l'email di spedizione a ${esc(o.customerEmail)}</label>` : ''}
           <button class="btn red" type="submit">Segna come spedito</button>
-        </form>`;
+        </form>
+        ${canMail ? `<div class="delaybox">
+          <p class="muted">${s.delayEmailAt ? `Email di scuse per il ritardo inviata il ${esc(day(s.delayEmailAt))}${s.delayCode ? ` · codice <code>${esc(s.delayCode)}</code>` : ''}` : 'In ritardo? Avvisa il cliente con un\'email di scuse.'}</p>
+          <div class="row">
+            <button class="btn small ghost" data-act="delay" data-discount="1" data-id="${esc(o.id)}" type="button">${s.delayEmailAt ? 'Reinvia scuse' : 'Scuse'} + sconto 15%</button>
+            <button class="btn small ghost" data-act="delay" data-discount="0" data-id="${esc(o.id)}" type="button">Scuse senza sconto</button>
+          </div>
+        </div>` : ''}`;
     }
 
     return `<article class="order ${cls}">
@@ -381,6 +393,7 @@
           <p class="lbl">Articoli</p>
           ${items}
           <div class="sum"><span>${esc(o.shippingLabel || 'Spedizione')}</span><span>${eur(o.shippingCost)}</span></div>
+          ${o.discount ? `<div class="sum"><span>Sconto</span><span>−${eur(o.discount)}</span></div>` : ''}
           ${o.refunded ? `<div class="sum"><span>Rimborsato</span><span>−${eur(o.refunded)}</span></div>` : ''}
           <p class="lbl">Nota interna</p>
           <form class="note" data-note="${esc(o.id)}">
@@ -441,6 +454,9 @@
     }
     if (b.dataset.act === 'unship' && !confirm(`Riportare l'ordine #${num(o.id)} tra quelli da spedire?`)) return;
     if (b.dataset.act === 'resend' && !confirm(`Mandare a ${o.customerEmail} l'email di spedizione?`)) return;
+    const withCode = b.dataset.discount === '1';
+    if (b.dataset.act === 'delay' && !confirm(`Mandare a ${o.customerEmail} l'email di scuse per il ritardo${withCode ? (o.shipment.delayCode ? ` con il codice ${o.shipment.delayCode}` : ' con un nuovo codice sconto del 15%') : ', senza codice sconto'}?`)) return;
+    if (b.dataset.act === 'refund-email' && !confirm(`Mandare a ${o.customerEmail} l'email di rimborso (${eur(o.refunded)})?`)) return;
     b.disabled = true;
     try {
       if (b.dataset.act === 'unship') {
@@ -449,6 +465,12 @@
         const s = o.shipment;
         const r = await api('ship', { id: o.id, carrier: s.carrier || 'altro', tracking: s.tracking, trackingUrl: s.trackingUrl, notify: true });
         replace(r.order); toast(r.emailSent ? 'Email inviata.' : 'Email NON inviata: controlla i log.');
+      } else if (b.dataset.act === 'delay') {
+        const r = await api('delay', { id: o.id, discount: withCode });
+        replace(r.order); toast(r.emailSent ? `Email di scuse inviata${r.code ? ' con il codice ' + r.code : ''}.` : 'Email NON inviata: controlla i log.');
+      } else if (b.dataset.act === 'refund-email') {
+        const r = await api('refund-email', { id: o.id });
+        replace(r.order); toast(r.emailSent ? 'Email di rimborso inviata.' : 'Email NON inviata: controlla i log.');
       }
     } catch (err) { toast(err.message); b.disabled = false; }
   });
@@ -484,7 +506,7 @@
   });
 
   $('testMail').addEventListener('click', async () => {
-    const to = prompt('A quale indirizzo mando le 3 email di prova (conferma, avviso negozio, spedizione)?', 'info@ikaritokyo.it');
+    const to = prompt('A quale indirizzo mando le 5 email di prova (conferma, avviso negozio, scuse per il ritardo, spedizione, rimborso)?', 'info@ikaritokyo.it');
     if (!to) return;
     const b = $('testMail'); b.disabled = true;
     try { const r = await api('test-emails', { to: to.trim() }); toast(`Inviate ${r.sent} email di prova su ${r.total} a ${to.trim()}.`); }

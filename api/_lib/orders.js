@@ -28,6 +28,9 @@ const META = {
   shippedAt: 'ikari_shipped_at',
   shippedEmail: 'ikari_shipped_email', // ISO della mail di spedizione inviata
   shippedBy: 'ikari_shipped_by',       // email dell'account che l'ha segnato spedito
+  delayEmail: 'ikari_delay_email',     // ISO della mail di scuse per il ritardo
+  delayCode: 'ikari_delay_code',       // codice sconto dato con quella mail
+  refundEmail: 'ikari_refund_email',   // ISO della mail di rimborso
   note: 'ikari_note',
 };
 
@@ -78,6 +81,9 @@ function shipmentFrom(meta) {
     shippedAt: m[META.shippedAt] || '',
     emailSentAt: m[META.shippedEmail] || '',
     shippedBy: m[META.shippedBy] || '',
+    delayEmailAt: m[META.delayEmail] || '',
+    delayCode: m[META.delayCode] || '',
+    refundEmailAt: m[META.refundEmail] || '',
     note: m[META.note] || '',
   };
 }
@@ -111,6 +117,7 @@ function buildOrder(session, items) {
     subtotal: session.amount_subtotal || 0,
     shippingCost: session.shipping_cost ? session.shipping_cost.amount_total || 0 : 0,
     shippingLabel: rate ? rate.display_name : '',
+    discount: (session.total_details && session.total_details.amount_discount) || 0,
     refunded,
     customerName: details.name || (shipping && shipping.name) || '',
     customerEmail: details.email || session.customer_email || '',

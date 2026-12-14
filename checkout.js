@@ -9,7 +9,11 @@ const ckTotal     = document.getElementById('ckTotal');
 const mobileTotal = document.getElementById('summaryMobileTotal');
 
 const SHIPPING_RATES = { standard: 5.90, express: 12.90 };
-let shippingCost = 5.90;
+let shippingMethod = 'standard';
+const cartSubtotal = () => cart.reduce((s, i) => s + i.price * i.qty, 0);
+const fs = window.ikariFreeShip;
+/* Standard gratuita sopra la soglia (vedi free-shipping.js); Express sempre a pagamento. */
+const rateFor = (method) => (method === 'standard' && fs ? fs.standardCost(cartSubtotal()) : SHIPPING_RATES[method] ?? SHIPPING_RATES.standard);
 
 /* ── RENDER ITEMS ───────────────────────────────────────── */
 function renderItems() {
@@ -35,11 +39,13 @@ function renderItems() {
 
 /* ── TOTALS ─────────────────────────────────────────────── */
 function updateTotals() {
-  const subtotal = cart.reduce((s, i) => s + i.price * i.qty, 0);
+  const subtotal = cartSubtotal();
+  const shippingCost = rateFor(shippingMethod);
   const total    = subtotal + shippingCost;
+  fs?.render(document.getElementById('ckFreeShip'), subtotal, document.getElementById('ckStandardPrice'));
 
   ckSubtotal.textContent  = `€${subtotal.toLocaleString('it-IT', { minimumFractionDigits: 2 })}`;
-  ckShipping.textContent  = `€${shippingCost.toFixed(2).replace('.', ',')}`;
+  ckShipping.textContent  = shippingCost ? `€${shippingCost.toFixed(2).replace('.', ',')}` : 'Gratuita';
   ckTotal.textContent     = `€${total.toLocaleString('it-IT', { minimumFractionDigits: 2 })}`;
   if (mobileTotal) mobileTotal.textContent = `€${total.toLocaleString('it-IT', { minimumFractionDigits: 2 })}`;
 }
@@ -50,7 +56,7 @@ document.querySelectorAll('.ck-shipping-option').forEach(opt => {
     document.querySelectorAll('.ck-shipping-option').forEach(o => o.classList.remove('is-selected'));
     opt.classList.add('is-selected');
     const val = opt.querySelector('input')?.value || 'standard';
-    shippingCost = SHIPPING_RATES[val] ?? 5.90;
+    shippingMethod = SHIPPING_RATES[val] != null ? val : 'standard';
     updateTotals();
   });
 });
@@ -71,7 +77,8 @@ if (summaryToggle && summaryBody) {
 document.getElementById('discountApply')?.addEventListener('click', () => {
   const code = document.getElementById('discountInput')?.value.trim().toUpperCase();
   if (!code) return;
-  alert(`Codice "${code}" non valido o già utilizzato.`);
+  // Il codice lo verifica Stripe: si inserisce nella pagina di pagamento.
+  alert(`Inserisci il codice "${code}" nella pagina di pagamento, alla voce «Aggiungi codice promozionale»: lo sconto viene applicato lì. Clicca il pulsante per procedere al pagamento.`);
 });
 
 /* ── CARD NUMBER FORMAT ─────────────────────────────────── */

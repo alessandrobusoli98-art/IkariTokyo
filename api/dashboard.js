@@ -8,7 +8,10 @@
  *   POST ?op=ship      { id, carrier, tracking, trackingUrl?, notify }
  *   POST ?op=unship    { id }
  *   POST ?op=note      { id, note }
- *   POST ?op=test-emails { to }  → le tre email con un ordine d'esempio
+ *   POST ?op=delay     { id, discount }  → email di scuse per il ritardo,
+ *                        con un codice sconto del 15% monouso se discount
+ *   POST ?op=refund-email { id }  → email di rimborso (ordine rimborsato)
+ *   POST ?op=test-emails { to }  → tutte le email con un ordine d'esempio
  *
  * Accesso con email e password. Gli account stanno in DASHBOARD_USERS su
  * Vercel, uno per riga o separati da «;», nel formato
@@ -23,7 +26,9 @@
 const crypto = require('crypto');
 const Stripe = require('stripe');
 const { CARRIERS, META, fetchItems, buildOrder } = require('./_lib/orders.js');
-const { sendMail, shippedNotification, isMailConfigured, sendTestEmails } = require('./_lib/email.js');
+const {
+  sendMail, shippedNotification, delayNotification, refundNotification, isMailConfigured, sendTestEmails,
+} = require('./_lib/email.js');
 
 const stripe = Stripe(process.env.STRIPE_SECRET_KEY);
 
@@ -203,6 +208,62 @@ async function unship(body) {
   return { order: await reload(body.id) };
 }
 
+/* ── Codice sconto per le scuse ───────────────────────────────── */
+const DELAY_COUPON = 'IKARI-SCUSE-15';
+const DELAY_PERCENT = 15;
+
+/* Un solo coupon Stripe (15%, una volta) e un codice monouso per ogni ordine. */
+async function ensureDelayCoupon() {
+  try {
+    return await stripe.coupons.retrieve(DELAY_COUPON);
+  } catch (err) {
+    if (err && err.statusCode !== 404) throw err;
+    return stripe.coupons.create({
+      id: DELAY_COUPON, percent_off: DELAY_PERCENT, duration: 'once', name: `Scuse per il ritardo −${DELAY_PERCENT}%`,
+    });
+  }
+}
+async function createDelayCode(orderId) {
+  await ensureDelayCoupon();
+  const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; // niente 0/O e 1/I: si legge senza dubbi
+  for (let tentativo = 0; tentativo < 3; tentativo++) {
+    const code = 'SCUSA15-' + Array.from(crypto.randomBytes(6), (b) => alphabet[b % alphabet.length]).join('');
+    try {
+      await stripe.promotionCodes.create({
+        coupon: DELAY_COUPON, code, max_redemptions: 1, metadata: { ikari_order: orderId },
+      });
+      return code;
+    } catch (err) {
+      if (!(err && err.code === 'resource_already_exists')) throw err;
+    }
+  }
+  throw new Error('Non riesco a creare il codice sconto');
+}
+
+async function delay(body) {
+  const { order, piId } = await loadOrder(body.id);
+  if (!order.customerEmail) throw Object.assign(new Error('Questo ordine non ha un\'email cliente'), { status: 400 });
+  if (!isMailConfigured()) throw Object.assign(new Error('Email spente: mancano RESEND_API_KEY e SMTP_PASS'), { status: 503 });
+  let code = '';
+  if (body.discount === true) {
+    // Lo stesso ordine tiene sempre lo stesso codice, anche se la mail si reinvia.
+    code = order.shipment.delayCode || await createDelayCode(order.id);
+    if (!order.shipment.delayCode) await saveMeta(piId, { [META.delayCode]: code });
+  }
+  const emailSent = await sendMail(delayNotification(order, code, DELAY_PERCENT));
+  if (emailSent) await saveMeta(piId, { [META.delayEmail]: new Date().toISOString() });
+  return { order: await reload(body.id), emailSent, code };
+}
+
+async function refundEmail(body) {
+  const { order, piId } = await loadOrder(body.id);
+  if (!(order.refunded > 0)) throw Object.assign(new Error('Questo ordine non risulta rimborsato su Stripe'), { status: 400 });
+  if (!order.customerEmail) throw Object.assign(new Error('Questo ordine non ha un\'email cliente'), { status: 400 });
+  const emailSent = await sendMail(refundNotification(order));
+  if (emailSent) await saveMeta(piId, { [META.refundEmail]: new Date().toISOString() });
+  return { order: await reload(body.id), emailSent };
+}
+
 async function note(body) {
   const { piId } = await loadOrder(body.id);
   await saveMeta(piId, { [META.note]: clip(body.note, 450) });
@@ -268,12 +329,14 @@ module.exports = async (req, res) => {
       return res.status(200).json(await sendTestEmails(to));
     }
 
-    if (req.method === 'POST' && ['ship', 'unship', 'note'].includes(op)) {
+    if (req.method === 'POST' && ['ship', 'unship', 'note', 'delay', 'refund-email'].includes(op)) {
       const body = req.body && typeof req.body === 'object' ? req.body : {};
       if (typeof body.id !== 'string' || !SESSION_ID.test(body.id)) {
         return res.status(400).json({ error: 'Ordine non valido' });
       }
-      const result = op === 'ship' ? await ship(body, user) : op === 'unship' ? await unship(body) : await note(body);
+      const run = { ship: () => ship(body, user), unship: () => unship(body), note: () => note(body),
+        delay: () => delay(body), 'refund-email': () => refundEmail(body) };
+      const result = await run[op]();
       return res.status(200).json(result);
     }
 

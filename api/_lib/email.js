@@ -158,9 +158,14 @@ function itemsTable(order) {
       <td style="padding:12px 0;border-bottom:1px solid ${BRAND.line};font-size:15px;color:${BRAND.mid}">${esc(order.shippingLabel || 'Spedizione')}</td>
       <td style="padding:12px 0;border-bottom:1px solid ${BRAND.line};font-size:15px;text-align:right;white-space:nowrap;color:${BRAND.mid}">€${euro(order.shippingCost)}</td>
     </tr>` : '';
+  const discount = order.discount > 0 ? `
+    <tr>
+      <td style="padding:12px 0;border-bottom:1px solid ${BRAND.line};font-size:15px;color:${BRAND.mid}">Sconto</td>
+      <td style="padding:12px 0;border-bottom:1px solid ${BRAND.line};font-size:15px;text-align:right;white-space:nowrap;color:${BRAND.mid}">−€${euro(order.discount)}</td>
+    </tr>` : '';
   return `
   <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-top:1px solid ${BRAND.line}">
-    ${rows}${ship}
+    ${rows}${ship}${discount}
     <tr>
       <td style="padding:16px 0 0;font-size:17px;font-weight:bold">Totale</td>
       <td style="padding:16px 0 0;font-size:17px;font-weight:bold;text-align:right;color:${BRAND.red}">€${euro(order.total)} ${esc(order.currency)}</td>
@@ -188,6 +193,7 @@ const firstName = (order) => {
 function itemsText(order) {
   const lines = order.items.map((i) => `  - ${i.qty}x ${itemLabel(i)}  EUR ${euro(i.amountTotal)}`);
   if (order.shippingCost > 0) lines.push(`  - ${order.shippingLabel || 'Spedizione'}  EUR ${euro(order.shippingCost)}`);
+  if (order.discount > 0) lines.push(`  - Sconto  -EUR ${euro(order.discount)}`);
   return lines.join('\n');
 }
 
@@ -265,6 +271,65 @@ function shippedNotification(order) {
   };
 }
 
+const button = (href, text, bg) => `<a href="${esc(href)}" style="display:inline-block;background:${bg || BRAND.dark};color:#ffffff;text-decoration:none;font-size:14px;letter-spacing:.04em;text-transform:uppercase;padding:14px 28px">${text}</a>`;
+const footerNote = (order, extra) => `
+    <p style="color:${BRAND.mid};font-size:14px;line-height:1.7;margin:32px 0 0;border-top:1px solid ${BRAND.line};padding-top:22px">
+      ${extra ? extra + ' ' : ''}Per qualsiasi domanda rispondi a questa email o scrivici a <a href="mailto:info@ikaritokyo.it" style="color:${BRAND.red}">info@ikaritokyo.it</a>.<br><br>
+      <span style="color:#aaa;font-size:12px">Ordine ${esc(orderNumber(order.id))}</span>
+    </p>`;
+
+/* ── Ritardo: scuse al cliente, con eventuale codice sconto ───── */
+function delayNotification(order, code, percent) {
+  const pct = percent || 15;
+  const codeBlock = code ? `
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:30px 0 6px;background:${BRAND.bg};border:1px dashed ${BRAND.red}">
+      <tr><td style="padding:24px 20px;text-align:center">
+        <p style="font-size:13px;letter-spacing:.05em;text-transform:uppercase;color:${BRAND.mid};margin:0 0 10px">Il tuo codice sconto del ${pct}%</p>
+        <p style="font-size:26px;font-family:Menlo,Consolas,monospace;font-weight:bold;letter-spacing:.08em;color:${BRAND.red};margin:0 0 10px">${esc(code)}</p>
+        <p style="font-size:13px;line-height:1.6;color:${BRAND.mid};margin:0">Inseriscilo al momento del pagamento sul nostro sito.<br>Vale per il tuo prossimo ordine.</p>
+      </td></tr>
+    </table>
+    <div style="margin:24px 0 6px">${button(BRAND.site, 'Vai al negozio')}</div>` : '';
+  const inner = `
+    <h1 style="font-family:${BRAND.serif};font-size:26px;line-height:1.2;margin:0 0 6px;font-weight:normal">Un aggiornamento sul tuo ordine</h1>
+    <p style="color:${BRAND.dark};font-size:15px;line-height:1.7;margin:0 0 14px">${firstName(order)} ti scriviamo per scusarci: in questi giorni abbiamo ricevuto un numero di ordini molto più alto del solito e stiamo impiegando più tempo del previsto per prepararli.</p>
+    <p style="color:${BRAND.dark};font-size:15px;line-height:1.7;margin:0 0 14px">Non preoccuparti: <strong>abbiamo già iniziato a lavorare al tuo ordine</strong> e a breve riceverai un'email con il numero di spedizione per seguire il pacco.</p>
+    ${code ? `<p style="color:${BRAND.dark};font-size:15px;line-height:1.7;margin:0">Per farci perdonare l'attesa, ti regaliamo uno sconto del ${pct}% sul tuo prossimo acquisto.</p>` : ''}
+    ${codeBlock}
+    ${label('Il tuo ordine')}
+    ${itemsTable(order)}
+    ${footerNote(order, 'Grazie per la pazienza e per aver scelto IkariTokyo.')}`;
+  return {
+    to: order.customerEmail,
+    subject: `Un aggiornamento sul tuo ordine IkariTokyo #${orderNumber(order.id)}`,
+    html: emailShell(inner, code ? `Abbiamo iniziato a preparare il tuo ordine. Per scusarci, un codice sconto del ${pct}%.` : 'Abbiamo iniziato a preparare il tuo ordine.'),
+    text: `Ciao,\n\nti scriviamo per scusarci: in questi giorni abbiamo ricevuto un numero di ordini molto più alto del solito e stiamo impiegando più tempo del previsto per prepararli.\n\nNon preoccuparti: abbiamo già iniziato a lavorare al tuo ordine e a breve riceverai un'email con il numero di spedizione per seguire il pacco.\n\n${code ? `Per farci perdonare l'attesa, ecco un codice sconto del ${pct}% sul tuo prossimo acquisto: ${code}\nInseriscilo al momento del pagamento su ikaritokyo.it.\n\n` : ''}Il tuo ordine:\n${itemsText(order)}\n\nGrazie per la pazienza e per aver scelto IkariTokyo.\nDomande? Scrivici a info@ikaritokyo.it\n\nOrdine ${orderNumber(order.id)}\nikaritokyo.it`,
+  };
+}
+
+/* ── Rimborso al cliente ──────────────────────────────────────── */
+function refundNotification(order) {
+  const amount = order.refunded || order.total;
+  const partial = amount < order.total;
+  const what = partial
+    ? `un rimborso parziale di <strong>€${euro(amount)}</strong> (su €${euro(order.total)})`
+    : `il rimborso completo di <strong>€${euro(amount)}</strong>`;
+  const inner = `
+    <h1 style="font-family:${BRAND.serif};font-size:26px;line-height:1.2;margin:0 0 6px;font-weight:normal">Il tuo rimborso è in arrivo</h1>
+    <p style="color:${BRAND.dark};font-size:15px;line-height:1.7;margin:0 0 14px">${firstName(order)} abbiamo effettuato ${what} per il tuo ordine #${esc(orderNumber(order.id))}, sullo stesso metodo di pagamento che hai usato per l'acquisto.</p>
+    <p style="color:${BRAND.mid};font-size:15px;line-height:1.7;margin:0 0 8px">A seconda della tua banca, l'accredito può richiedere da 5 a 10 giorni lavorativi.</p>
+    ${label('Ordine')}
+    ${itemsTable(order)}
+    <div style="margin:30px 0 6px">${button(BRAND.site, 'Torna al negozio')}</div>
+    ${footerNote(order)}`;
+  return {
+    to: order.customerEmail,
+    subject: `Rimborso del tuo ordine IkariTokyo #${orderNumber(order.id)}`,
+    html: emailShell(inner, `Rimborso di €${euro(amount)} effettuato`),
+    text: `Ciao,\n\nabbiamo effettuato ${partial ? `un rimborso parziale di EUR ${euro(amount)} (su EUR ${euro(order.total)})` : `il rimborso completo di EUR ${euro(amount)}`} per il tuo ordine #${orderNumber(order.id)}, sullo stesso metodo di pagamento usato per l'acquisto.\nA seconda della tua banca, l'accredito può richiedere da 5 a 10 giorni lavorativi.\n\nOrdine:\n${itemsText(order)}\n\nDomande? Scrivici a info@ikaritokyo.it\n\nOrdine ${orderNumber(order.id)}\nikaritokyo.it`,
+  };
+}
+
 /* ── Ordine d'esempio per le email di prova dalla dashboard ─────── */
 function sampleOrder() {
   const img = 'https://res.cloudinary.com/do2eltwlu/image/upload/f_auto,q_90/assets/images/products/';
@@ -288,10 +353,16 @@ function sampleOrder() {
   };
 }
 
-/** Le tre email con l'ordine d'esempio, tutte verso `to`, con [PROVA] nell'oggetto. */
+/** Tutte le email con l'ordine d'esempio, verso `to`, con [PROVA] nell'oggetto. */
 async function sendTestEmails(to) {
   const order = sampleOrder();
-  const messages = [customerConfirmation(order), ownerNotification(order), shippedNotification(order)];
+  const messages = [
+    customerConfirmation(order),
+    ownerNotification(order),
+    delayNotification(order, 'SCUSA15-ESEMPIO'),
+    shippedNotification(order),
+    refundNotification({ ...order, refunded: order.total }),
+  ];
   let sent = 0;
   for (const m of messages) {
     if (await sendMail({ ...m, to, subject: `[PROVA] ${m.subject}` })) sent++;
@@ -307,5 +378,7 @@ module.exports = {
   customerConfirmation,
   ownerNotification,
   shippedNotification,
+  delayNotification,
+  refundNotification,
   OWNER_TO,
 };

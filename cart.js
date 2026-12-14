@@ -87,8 +87,12 @@ function render() {
   });
 
   const subtotal = cart.reduce((s, i) => s + i.price * i.qty, 0);
+  const fs = window.ikariFreeShip;
+  const shipping = fs ? fs.standardCost(subtotal) : 0;
+  const total = subtotal + shipping;
   subtotalEl.textContent = `€${subtotal.toLocaleString('it-IT')}`;
-  totalEl.textContent    = `€${subtotal.toLocaleString('it-IT')}`;
+  totalEl.textContent    = `€${total.toLocaleString('it-IT', { minimumFractionDigits: total % 1 ? 2 : 0, maximumFractionDigits: 2 })}`;
+  fs?.render($('cartFreeShip'), subtotal, $('cartShipping'));
 }
 
 function updateQty(idx, delta) {

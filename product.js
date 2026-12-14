@@ -242,6 +242,7 @@ function renderCart() {
   `).join('');
   const total = cart.reduce((s, i) => s + i.price * i.qty, 0);
   cartTotalEl.textContent = `€${total.toLocaleString()}`;
+  window.ikariFreeShip?.render(cartFooter, total, cartFooter.querySelector('.cart-shipping-row span:last-child'));
 
   cartItemsEl.querySelectorAll('.cart-item-remove').forEach(btn => {
     btn.addEventListener('click', () => {

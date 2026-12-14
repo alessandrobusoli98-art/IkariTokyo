@@ -827,6 +827,7 @@ function renderCart() {
   cartCountEl.textContent = count;
   cartTotalEl.textContent = `€${total.toLocaleString()}`;
   cartFooter.style.display = cart.length ? 'flex' : 'none';
+  window.ikariFreeShip?.render(cartFooter, total, cartFooter.querySelector('.cart-shipping-row span:last-child'));
 
   if (!cart.length) {
     cartItemsEl.innerHTML = '<p class="cart-empty">Il tuo carrello è vuoto.</p>';
