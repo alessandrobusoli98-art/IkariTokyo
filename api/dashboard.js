@@ -1,18 +1,24 @@
 /*
  * API della dashboard ordini (/dashboard).
  *
- *   GET  ?op=session   → 200 se il cookie è valido, altrimenti 401
+ *   GET  ?op=session   → 200 { email } se il cookie è valido, altrimenti 401
  *   GET  ?op=orders    → tutti gli ordini pagati, letti da Stripe
- *   POST ?op=login     { password }
+ *   POST ?op=login     { email, password }
  *   POST ?op=logout
  *   POST ?op=ship      { id, carrier, tracking, trackingUrl?, notify }
  *   POST ?op=unship    { id }
  *   POST ?op=note      { id, note }
  *   POST ?op=test-emails { to }  → le tre email con un ordine d'esempio
  *
- * Accesso con una sola password (DASHBOARD_PASSWORD su Vercel). Il cookie è
- * firmato con una chiave derivata dalla password: cambiandola, tutte le
- * sessioni aperte decadono. Senza la variabile la dashboard resta chiusa.
+ * Accesso con email e password. Gli account stanno in DASHBOARD_USERS su
+ * Vercel, uno per riga o separati da «;», nel formato
+ *     email:saltHex:hashHex       (hash = scrypt(password, salt), 32 byte)
+ * Le righe si generano con `node _src/dashboard-user.js email [password]`:
+ * le password in chiaro non finiscono mai su Vercel né nel repository.
+ * Il cookie di sessione porta l'email ed è firmato con DASHBOARD_SECRET.
+ * Togliendo un account dalla lista le sue sessioni decadono subito;
+ * cambiando DASHBOARD_SECRET decadono quelle di tutti.
+ * Senza le due variabili la dashboard resta chiusa.
  */
 const crypto = require('crypto');
 const Stripe = require('stripe');
@@ -25,18 +31,49 @@ const COOKIE = 'ikari_dash';
 const SESSION_DAYS = 30;
 const SESSION_ID = /^cs_(live|test)_[A-Za-z0-9]{10,200}$/;
 
-const password = () => String(process.env.DASHBOARD_PASSWORD || '');
+const SCRYPT = { N: 16384, r: 8, p: 1, maxmem: 64 * 1024 * 1024 };
+const EMAIL = /^[^\s@:;]+@[^\s@:;]+\.[^\s@:;]+$/;
+
+const secret = () => String(process.env.DASHBOARD_SECRET || '');
+
+/* ── Account ──────────────────────────────────────────────────── */
+let usersCache = { raw: null, map: new Map() };
+function users() {
+  const raw = String(process.env.DASHBOARD_USERS || '');
+  if (usersCache.raw === raw) return usersCache.map;
+  const map = new Map();
+  for (const line of raw.split(/[;\n]+/)) {
+    const [email, salt, hash] = line.trim().split(':');
+    if (!email || !EMAIL.test(email) || !/^[0-9a-f]{32,}$/i.test(salt || '') || !/^[0-9a-f]{64}$/i.test(hash || '')) continue;
+    map.set(email.toLowerCase(), { salt: Buffer.from(salt, 'hex'), hash: Buffer.from(hash, 'hex') });
+  }
+  usersCache = { raw, map };
+  return map;
+}
+const configured = () => secret().length >= 32 && users().size > 0;
+
+function scrypt(password, salt) {
+  return new Promise((resolve, reject) => {
+    crypto.scrypt(password, salt, 32, SCRYPT, (err, key) => (err ? reject(err) : resolve(key)));
+  });
+}
+const DUMMY_SALT = crypto.randomBytes(16);
+
+/* Restituisce l'email dell'account se email e password corrispondono. */
+async function checkLogin(email, password) {
+  const user = users().get(email);
+  // Anche per un'email sconosciuta si calcola un hash: i tempi di risposta non la rivelano.
+  const key = await scrypt(password, user ? user.salt : DUMMY_SALT);
+  return user && crypto.timingSafeEqual(key, user.hash) ? email : null;
+}
 
 /* ── Sessione ─────────────────────────────────────────────────── */
-function signingKey() {
-  return crypto.createHmac('sha256', password()).update('ikari-dashboard-session-v1').digest();
+function sign(email, exp) {
+  return crypto.createHmac('sha256', secret()).update(`ikari-dashboard-v2|${email}|${exp}`).digest('base64url');
 }
-function sign(exp) {
-  return crypto.createHmac('sha256', signingKey()).update(String(exp)).digest('base64url');
-}
-function makeToken() {
+function makeToken(email) {
   const exp = Date.now() + SESSION_DAYS * 86400e3;
-  return `${exp}.${sign(exp)}`;
+  return `${Buffer.from(email).toString('base64url')}.${exp}.${sign(email, exp)}`;
 }
 function readCookie(req, name) {
   const raw = String(req.headers.cookie || '');
@@ -46,36 +83,34 @@ function readCookie(req, name) {
   }
   return '';
 }
-function isAuthed(req) {
-  if (!password()) return false;
-  const [exp, mac] = readCookie(req, COOKIE).split('.');
-  if (!exp || !mac || !/^\d+$/.test(exp) || Number(exp) < Date.now()) return false;
+/* L'email di chi ha aperto la sessione, oppure null. */
+function sessionUser(req) {
+  if (!configured()) return null;
+  const [who, exp, mac] = readCookie(req, COOKIE).split('.');
+  if (!who || !exp || !mac || !/^\d+$/.test(exp) || Number(exp) < Date.now()) return null;
+  const email = Buffer.from(who, 'base64url').toString('utf8');
+  if (!users().has(email)) return null;
   const a = Buffer.from(mac);
-  const b = Buffer.from(sign(exp));
-  return a.length === b.length && crypto.timingSafeEqual(a, b);
+  const b = Buffer.from(sign(email, exp));
+  return a.length === b.length && crypto.timingSafeEqual(a, b) ? email : null;
 }
 function setCookie(res, value, maxAge) {
   res.setHeader('Set-Cookie',
     `${COOKIE}=${value}; Path=/api/dashboard; Max-Age=${maxAge}; HttpOnly; Secure; SameSite=Strict`);
 }
-function samePassword(input) {
-  const a = crypto.createHash('sha256').update(String(input)).digest();
-  const b = crypto.createHash('sha256').update(password()).digest();
-  return crypto.timingSafeEqual(a, b);
-}
 
-/* Freno ai tentativi di accesso, per indirizzo (memoria dell'istanza). */
+/* Freno ai tentativi di accesso, per indirizzo e per account (memoria dell'istanza). */
 const tentativi = new Map();
-function troppiTentativi(ip) {
+function troppiTentativi(chiave, max) {
   const ora = Date.now();
   const finestra = 15 * 60 * 1000;
-  const recenti = (tentativi.get(ip) || []).filter((t) => ora - t < finestra);
+  const recenti = (tentativi.get(chiave) || []).filter((t) => ora - t < finestra);
   recenti.push(ora);
-  tentativi.set(ip, recenti);
+  tentativi.set(chiave, recenti);
   if (tentativi.size > 1000) {
     for (const [k, v] of tentativi) if (v.every((t) => ora - t >= finestra)) tentativi.delete(k);
   }
-  return recenti.length > 8;
+  return recenti.length > max;
 }
 
 /* ── Ordini ───────────────────────────────────────────────────── */
@@ -122,7 +157,7 @@ async function reload(id) {
   return (await loadOrder(id)).order;
 }
 
-async function ship(body) {
+async function ship(body, user) {
   const { order, piId } = await loadOrder(body.id);
   const carrier = CARRIERS[body.carrier] ? body.carrier : '';
   if (!carrier) throw Object.assign(new Error('Scegli il corriere'), { status: 400 });
@@ -143,6 +178,7 @@ async function ship(body) {
     [META.tracking]: tracking,
     [META.trackingUrl]: trackingUrl,
     [META.shippedAt]: shippedAt,
+    [META.shippedBy]: clip(user, 200),
   });
 
   let emailSent = false;
@@ -162,7 +198,7 @@ async function unship(body) {
   // Stringa vuota = Stripe cancella la chiave.
   await saveMeta(piId, {
     [META.status]: '', [META.carrier]: '', [META.tracking]: '',
-    [META.trackingUrl]: '', [META.shippedAt]: '', [META.shippedEmail]: '',
+    [META.trackingUrl]: '', [META.shippedAt]: '', [META.shippedEmail]: '', [META.shippedBy]: '',
   });
   return { order: await reload(body.id) };
 }
@@ -179,8 +215,8 @@ module.exports = async (req, res) => {
   res.setHeader('X-Robots-Tag', 'noindex, nofollow');
   const op = String((req.query && req.query.op) || '');
 
-  if (!password()) {
-    return res.status(503).json({ error: 'Dashboard non configurata: manca DASHBOARD_PASSWORD su Vercel.' });
+  if (!configured()) {
+    return res.status(503).json({ error: 'Dashboard non configurata: mancano DASHBOARD_USERS e DASHBOARD_SECRET su Vercel.' });
   }
 
   if (req.method === 'POST') {
@@ -190,21 +226,28 @@ module.exports = async (req, res) => {
 
   try {
     if (req.method === 'POST' && op === 'login') {
+      const body = req.body && typeof req.body === 'object' ? req.body : {};
+      const email = typeof body.email === 'string' ? body.email.trim().toLowerCase().slice(0, 254) : '';
+      const pass = typeof body.password === 'string' ? body.password.slice(0, 200) : '';
       const ip = String(req.headers['x-forwarded-for'] || '').split(',')[0].trim() || 'ignoto';
-      if (troppiTentativi(ip)) return res.status(429).json({ error: 'Troppi tentativi: riprova fra qualche minuto.' });
-      const input = req.body && typeof req.body.password === 'string' ? req.body.password.slice(0, 200) : '';
-      if (!input || !samePassword(input)) return res.status(401).json({ error: 'Password non corretta.' });
-      setCookie(res, makeToken(), SESSION_DAYS * 86400);
-      return res.status(200).json({ ok: true });
+      if (troppiTentativi('ip:' + ip, 8) || (email && troppiTentativi('email:' + email, 5))) {
+        return res.status(429).json({ error: 'Troppi tentativi: riprova fra qualche minuto.' });
+      }
+      const user = email && pass ? await checkLogin(email, pass) : null;
+      if (!user) return res.status(401).json({ error: 'Email o password non corretti.' });
+      console.log('[dashboard] accesso', user);
+      setCookie(res, makeToken(user), SESSION_DAYS * 86400);
+      return res.status(200).json({ ok: true, email: user });
     }
     if (req.method === 'POST' && op === 'logout') {
       setCookie(res, '', 0);
       return res.status(200).json({ ok: true });
     }
 
-    if (!isAuthed(req)) return res.status(401).json({ error: 'Accesso richiesto' });
+    const user = sessionUser(req);
+    if (!user) return res.status(401).json({ error: 'Accesso richiesto' });
 
-    if (req.method === 'GET' && op === 'session') return res.status(200).json({ ok: true });
+    if (req.method === 'GET' && op === 'session') return res.status(200).json({ ok: true, email: user });
 
     if (req.method === 'GET' && op === 'orders') {
       const orders = await listOrders();
@@ -230,7 +273,7 @@ module.exports = async (req, res) => {
       if (typeof body.id !== 'string' || !SESSION_ID.test(body.id)) {
         return res.status(400).json({ error: 'Ordine non valido' });
       }
-      const result = op === 'ship' ? await ship(body) : op === 'unship' ? await unship(body) : await note(body);
+      const result = op === 'ship' ? await ship(body, user) : op === 'unship' ? await unship(body) : await note(body);
       return res.status(200).json(result);
     }
 

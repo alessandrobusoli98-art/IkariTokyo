@@ -27,6 +27,7 @@ const META = {
   trackingUrl: 'ikari_tracking_url',
   shippedAt: 'ikari_shipped_at',
   shippedEmail: 'ikari_shipped_email', // ISO della mail di spedizione inviata
+  shippedBy: 'ikari_shipped_by',       // email dell'account che l'ha segnato spedito
   note: 'ikari_note',
 };
 
@@ -76,6 +77,7 @@ function shipmentFrom(meta) {
     trackingUrl: m[META.trackingUrl] || '',
     shippedAt: m[META.shippedAt] || '',
     emailSentAt: m[META.shippedEmail] || '',
+    shippedBy: m[META.shippedBy] || '',
     note: m[META.note] || '',
   };
 }
