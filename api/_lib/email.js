@@ -231,7 +231,42 @@ function shippedNotification(order) {
   };
 }
 
+/* ── Ordine d'esempio per le email di prova dalla dashboard ─────── */
+function sampleOrder() {
+  const img = 'https://res.cloudinary.com/do2eltwlu/image/upload/f_auto,q_90/assets/images/products/';
+  return {
+    id: 'cs_live_esempio0000000000000000PROVA001',
+    currency: 'EUR',
+    total: 10590,
+    shippingCost: 590,
+    shippingLabel: 'Spedizione Standard',
+    customerName: 'Mario Rossi',
+    customerEmail: '',
+    phone: '+39 333 1234567',
+    shipName: 'Mario Rossi',
+    address: { line1: 'Via Esempio 1', line2: '', postal_code: '20121', city: 'Milano', state: 'MI', country: 'IT' },
+    items: [
+      { name: 'Luffy — Nika — T-Shirt', size: 'M', qty: 1, amountTotal: 3500, image: img + 'ts-luffynika-B.png' },
+      { name: 'Gojo Satoru — Felpa', size: 'L', qty: 1, amountTotal: 6500, image: img + 'hd-gojo-B.png' },
+    ],
+    shipment: { carrier: 'poste', carrierName: 'Poste Italiane', tracking: 'RR123456789IT',
+      trackingUrl: 'https://www.poste.it/cerca/index.html#/risultati-spedizioni/RR123456789IT' },
+  };
+}
+
+/** Le tre email con l'ordine d'esempio, tutte verso `to`, con [PROVA] nell'oggetto. */
+async function sendTestEmails(to) {
+  const order = sampleOrder();
+  const messages = [customerConfirmation(order), ownerNotification(order), shippedNotification(order)];
+  let sent = 0;
+  for (const m of messages) {
+    if (await sendMail({ ...m, to, subject: `[PROVA] ${m.subject}` })) sent++;
+  }
+  return { sent, total: messages.length };
+}
+
 module.exports = {
+  sendTestEmails,
   isMailConfigured,
   sendMail,
   orderNumber,

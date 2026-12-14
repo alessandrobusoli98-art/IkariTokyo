@@ -8,6 +8,7 @@
  *   POST ?op=ship      { id, carrier, tracking, trackingUrl?, notify }
  *   POST ?op=unship    { id }
  *   POST ?op=note      { id, note }
+ *   POST ?op=test-emails { to }  → le tre email con un ordine d'esempio
  *
  * Accesso con una sola password (DASHBOARD_PASSWORD su Vercel). Il cookie è
  * firmato con una chiave derivata dalla password: cambiandola, tutte le
@@ -16,7 +17,7 @@
 const crypto = require('crypto');
 const Stripe = require('stripe');
 const { CARRIERS, META, fetchItems, buildOrder } = require('./_lib/orders.js');
-const { sendMail, shippedNotification, isMailConfigured } = require('./_lib/email.js');
+const { sendMail, shippedNotification, isMailConfigured, sendTestEmails } = require('./_lib/email.js');
 
 const stripe = Stripe(process.env.STRIPE_SECRET_KEY);
 
@@ -213,6 +214,15 @@ module.exports = async (req, res) => {
         carriers: Object.fromEntries(Object.entries(CARRIERS).map(([k, v]) => [k, v.name])),
         generatedAt: new Date().toISOString(),
       });
+    }
+
+    if (req.method === 'POST' && op === 'test-emails') {
+      const to = req.body && typeof req.body.to === 'string' ? req.body.to.trim() : '';
+      if (to.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(to)) {
+        return res.status(400).json({ error: 'Indirizzo email non valido' });
+      }
+      if (!isMailConfigured()) return res.status(503).json({ error: 'Email spente: manca SMTP_PASS su Vercel.' });
+      return res.status(200).json(await sendTestEmails(to));
     }
 
     if (req.method === 'POST' && ['ship', 'unship', 'note'].includes(op)) {

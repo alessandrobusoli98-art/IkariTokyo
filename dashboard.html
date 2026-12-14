@@ -132,7 +132,7 @@
       .side { position: static; order: -1; }
       .obody { grid-template-columns: 1fr; }
       .obody > div + div { border-left: 0; border-top: 1px solid var(--line); }
-      .top .updated { display: none; }
+      .top .updated, #testMail { display: none; }
     }
     @media (max-width: 560px) {
       .top h1 { display: none; }
@@ -166,6 +166,7 @@
       <span class="updated" id="updated"></span>
       <button class="btn small" id="refresh" type="button">Aggiorna</button>
       <button class="btn small" id="csv" type="button">CSV</button>
+      <button class="btn small" id="testMail" type="button">Email di prova</button>
       <button class="btn small" id="logout" type="button">Esci</button>
     </div>
   </header>
@@ -472,6 +473,15 @@
     a.href = URL.createObjectURL(new Blob(['﻿' + csv], { type: 'text/csv;charset=utf-8' }));
     a.download = `ordini-ikaritokyo-${new Date().toISOString().slice(0, 10)}.csv`;
     a.click(); URL.revokeObjectURL(a.href);
+  });
+
+  $('testMail').addEventListener('click', async () => {
+    const to = prompt('A quale indirizzo mando le 3 email di prova (conferma, avviso negozio, spedizione)?', 'info@ikaritokyo.it');
+    if (!to) return;
+    const b = $('testMail'); b.disabled = true;
+    try { const r = await api('test-emails', { to: to.trim() }); toast(`Inviate ${r.sent} email di prova su ${r.total} a ${to.trim()}.`); }
+    catch (err) { toast(err.message); }
+    finally { b.disabled = false; }
   });
 
   /* ── avvio ── */
