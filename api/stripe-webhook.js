@@ -6,7 +6,9 @@
  *   2. manda la conferma al CLIENTE e l'avviso al NEGOZIO (SMTP IONOS,
  *      da info@ikaritokyo.it), con la taglia di ogni articolo;
  *   3. manda l'ordine a Sendcloud, tra quelli da evadere (salvo
- *      SENDCLOUD_AUTO=0): il tracciamento torna poi da /api/corriere-webhook.
+ *      SENDCLOUD_AUTO=0): il tracciamento torna poi da /api/corriere-webhook;
+ *   4. manda al fornitore (ordini@uniquewear.eu) SKU, mockup e grafiche,
+ *      una volta sola per ordine (segno sul PaymentIntent).
  *
  * A differenza del redirect a success.html, questo arriva SEMPRE quando il
  * pagamento va a buon fine, anche se il cliente chiude il browser.
@@ -17,6 +19,7 @@
 const Stripe = require('stripe');
 const { META, fetchItems, buildOrder } = require('./_lib/orders.js');
 const sendcloud = require('./_lib/sendcloud.js');
+const fornitore = require('./_lib/fornitore.js');
 const { sendMail, customerConfirmation, ownerNotification, OWNER_TO } = require('./_lib/email.js');
 
 const stripe = Stripe(process.env.STRIPE_SECRET_KEY);
@@ -96,6 +99,22 @@ const handler = async (req, res) => {
           await stripe.paymentIntents.update(order.paymentIntentId, {
             metadata: { [META.scError]: String(err.message).slice(0, 450) },
           }).catch(() => {});
+        }
+      }
+
+      // Al fornitore una volta sola: Stripe a volte ripete lo stesso evento.
+      if (fornitore.isSupplierOn() && order.paymentIntentId) {
+        try {
+          const pi = await stripe.paymentIntents.retrieve(order.paymentIntentId);
+          if (!(pi.metadata || {})[META.supplierEmail]) {
+            const r = await fornitore.inviaFornitore(order);
+            if (r.inviate > 0) {
+              await stripe.paymentIntents.update(order.paymentIntentId, { metadata: { [META.supplierEmail]: new Date().toISOString() } });
+            }
+            console.log(`[webhook] Fornitore: ${r.inviate}/${r.totale} email a ${fornitore.supplierTo()}`);
+          }
+        } catch (err) {
+          console.error('[webhook] Email al fornitore non riuscita:', err.message);
         }
       }
     } catch (err) {

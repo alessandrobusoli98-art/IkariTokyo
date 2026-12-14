@@ -11,7 +11,9 @@
  *   POST ?op=delay     { id, discount }  → email di scuse per il ritardo,
  *                        con un codice sconto del 15% monouso se discount
  *   POST ?op=refund-email { id }  → email di rimborso (ordine rimborsato)
- *   POST ?op=test-emails { to }  → tutte le email con un ordine d'esempio
+ *   POST ?op=test-emails { to, solo? }  → tutte le email con un ordine d'esempio
+ *                        (solo: 'fornitore' → solo quella al fornitore)
+ *   POST ?op=supplier-email { id }  → (ri)manda al fornitore SKU, mockup e grafiche
  *   POST ?op=sendcloud-send { id }    → manda (o aggiorna) l'ordine in Sendcloud
  *   POST ?op=sendcloud-refresh { id } → rilegge da Sendcloud lo stato del pacco
  *        (di solito non serve: lo aggiorna da solo /api/corriere-webhook)
@@ -36,6 +38,7 @@ const crypto = require('crypto');
 const Stripe = require('stripe');
 const { CARRIERS, META, SESSION_EXPAND, fetchItems, buildOrder } = require('./_lib/orders.js');
 const sendcloud = require('./_lib/sendcloud.js');
+const fornitore = require('./_lib/fornitore.js');
 const {
   sendMail, shippedNotification, delayNotification, refundNotification, isMailConfigured, sendTestEmails,
 } = require('./_lib/email.js');
@@ -218,6 +221,16 @@ async function unship(body) {
     [META.trackingUrl]: '', [META.shippedAt]: '', [META.shippedEmail]: '', [META.shippedBy]: '',
   });
   return { order: await reload(body.id) };
+}
+
+/* ── Fornitore ──────────────────────────────────────────────── */
+async function supplierEmail(body) {
+  const { order, piId } = await loadOrder(body.id);
+  if (!fornitore.isSupplierOn()) throw Object.assign(new Error('Email al fornitore spenta (SUPPLIER_EMAIL=0)'), { status: 400 });
+  if (!isMailConfigured()) throw Object.assign(new Error('Email spente: mancano RESEND_API_KEY e SMTP_PASS'), { status: 503 });
+  const r = await fornitore.inviaFornitore(order);
+  if (r.inviate > 0) await saveMeta(piId, { [META.supplierEmail]: new Date().toISOString() });
+  return { order: await reload(body.id), inviate: r.inviate, totale: r.totale, to: fornitore.supplierTo() };
 }
 
 /* ── Sendcloud ────────────────────────────────────────────────── */
@@ -418,6 +431,7 @@ module.exports = async (req, res) => {
         mailConfigured: isMailConfigured(),
         carriers: Object.fromEntries(Object.entries(CARRIERS).map(([k, v]) => [k, v.name])),
         sendcloud: sendcloud.isConfigured(),
+        supplier: fornitore.supplierTo(),
         generatedAt: new Date().toISOString(),
       });
     }
@@ -449,16 +463,28 @@ module.exports = async (req, res) => {
         return res.status(400).json({ error: 'Indirizzo email non valido' });
       }
       if (!isMailConfigured()) return res.status(503).json({ error: 'Email spente: mancano RESEND_API_KEY e SMTP_PASS su Vercel.' });
-      return res.status(200).json(await sendTestEmails(to));
+      // { solo: 'fornitore' } = solo l'anteprima dell'email al fornitore.
+      const soloFornitore = req.body && req.body.solo === 'fornitore';
+      const base = soloFornitore ? { sent: 0, total: 0 } : await sendTestEmails(to);
+      // Più l'email al fornitore, con mockup e grafiche dell'ordine d'esempio.
+      let f = { inviate: 0, totale: 0 };
+      try {
+        const { sampleOrder } = require('./_lib/email.js');
+        const msgs = await fornitore.messaggiFornitore(sampleOrder(), to);
+        for (const m of msgs) if (await sendMail({ ...m, subject: `[PROVA] ${m.subject}` })) f.inviate++;
+        f.totale = msgs.length;
+      } catch (err) { console.error('[dashboard] prova fornitore', err.message); }
+      return res.status(200).json({ sent: base.sent + f.inviate, total: base.total + f.totale });
     }
 
-    if (req.method === 'POST' && ['ship', 'unship', 'note', 'delay', 'refund-email', 'sendcloud-send', 'sendcloud-refresh'].includes(op)) {
+    if (req.method === 'POST' && ['ship', 'unship', 'note', 'delay', 'refund-email', 'sendcloud-send', 'sendcloud-refresh', 'supplier-email'].includes(op)) {
       const body = req.body && typeof req.body === 'object' ? req.body : {};
       if (typeof body.id !== 'string' || !SESSION_ID.test(body.id)) {
         return res.status(400).json({ error: 'Ordine non valido' });
       }
       const run = { ship: () => ship(body, user), unship: () => unship(body), note: () => note(body),
         delay: () => delay(body), 'refund-email': () => refundEmail(body),
+        'supplier-email': () => supplierEmail(body),
         'sendcloud-send': () => sendcloudSend(body), 'sendcloud-refresh': () => sendcloudRefresh(body) };
       const result = await run[op]();
       return res.status(200).json(result);

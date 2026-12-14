@@ -250,7 +250,7 @@
 (() => {
   const API = '/api/dashboard';
   const $ = (id) => document.getElementById(id);
-  const state = { orders: [], carriers: {}, mail: true, sendcloud: false, period: 'all', status: 'da-spedire', q: '' };
+  const state = { orders: [], carriers: {}, mail: true, sendcloud: false, supplier: '', period: 'all', status: 'da-spedire', q: '' };
 
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const eur = (cents) => new Intl.NumberFormat('it-IT', { style: 'currency', currency: 'EUR' }).format((cents || 0) / 100);
@@ -335,7 +335,7 @@
       const prev = state.orders.length;
       const data = await api('orders');
       state.orders = data.orders.sort((a, b) => b.created - a.created);
-      state.carriers = data.carriers; state.mail = data.mailConfigured; state.sendcloud = Boolean(data.sendcloud);
+      state.carriers = data.carriers; state.mail = data.mailConfigured; state.sendcloud = Boolean(data.sendcloud); state.supplier = data.supplier || '';
       $('mailBanner').hidden = state.mail;
       $('updated').textContent = 'Aggiornato ' + new Date(data.generatedAt).toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' });
       if (quiet && state.orders.length > prev && prev > 0) toast(`${state.orders.length - prev} nuovo ordine!`);
@@ -516,6 +516,9 @@
           <p class="lbl">Spedire a</p>
           <div class="addr">${esc(addressText(o)) || '<span class="muted">nessun indirizzo</span>'}</div>
           ${o.address ? `<div class="row"><button class="btn small ghost" data-act="copy" data-id="${esc(o.id)}" type="button">Copia indirizzo</button></div>` : ''}
+          ${state.supplier && o.status !== 'rimborsato' ? `<p class="lbl">Fornitore</p>
+          <p class="muted" style="margin:0 0 8px">${s.supplierEmailAt ? `SKU e grafiche mandati a ${esc(state.supplier)} il ${esc(day(s.supplierEmailAt))}` : `Non ancora mandato a ${esc(state.supplier)}`}</p>
+          ${state.mail ? `<div class="row"><button class="btn small ${s.supplierEmailAt ? 'ghost' : 'red'}" data-act="supplier" data-id="${esc(o.id)}" type="button">${s.supplierEmailAt ? 'Rimanda al fornitore' : 'Manda al fornitore'}</button></div>` : ''}` : ''}
           <p class="lbl">Spedizione</p>
           ${ship}
         </div>
@@ -563,13 +566,17 @@
     if (b.dataset.act === 'resend' && !confirm(`Mandare a ${o.customerEmail} l'email di spedizione?`)) return;
     const withCode = b.dataset.discount === '1';
     if (b.dataset.act === 'delay' && !confirm(`Mandare a ${o.customerEmail} l'email di scuse per il ritardo${withCode ? (o.shipment.delayCode ? ` con il codice ${o.shipment.delayCode}` : ' con un nuovo codice sconto del 15%') : ', senza codice sconto'}?`)) return;
+    if (b.dataset.act === 'supplier' && !confirm(`${o.shipment.supplierEmailAt ? 'Rimandare' : 'Mandare'} a ${state.supplier} l'ordine #${num(o.id)} con SKU, mockup e grafiche?${o.shipment.supplierEmailAt ? ' Il fornitore lo riceverà di nuovo.' : ''}`)) return;
     if (b.dataset.act === 'sc-send' && !confirm(o.shipment.sendcloud && o.shipment.sendcloud.sentAt
       ? `Rimandare a Sendcloud i dati aggiornati dell'ordine #${num(o.id)}?`
       : `Mandare l'ordine #${num(o.id)} a Sendcloud? Comparirà tra gli ordini da evadere di Unique Wear.`)) return;
     if (b.dataset.act === 'refund-email' && !confirm(`Mandare a ${o.customerEmail} l'email di rimborso (${eur(o.refunded)})?`)) return;
     b.disabled = true;
     try {
-      if (b.dataset.act === 'sc-send') {
+      if (b.dataset.act === 'supplier') {
+        const r = await api('supplier-email', { id: o.id });
+        replace(r.order); toast(r.inviate === r.totale ? `Mandato a ${r.to}${r.totale > 1 ? ` (${r.totale} email)` : ''}.` : `Partite ${r.inviate} email su ${r.totale}: controlla i log.`);
+      } else if (b.dataset.act === 'sc-send') {
         replace((await api('sendcloud-send', { id: o.id })).order); toast('Ordine mandato a Sendcloud.');
       } else if (b.dataset.act === 'sc-refresh') {
         const r = await api('sendcloud-refresh', { id: o.id });
@@ -623,7 +630,7 @@
   });
 
   $('testMail').addEventListener('click', async () => {
-    const to = prompt('A quale indirizzo mando le 5 email di prova (conferma, avviso negozio, scuse per il ritardo, spedizione, rimborso)?', 'info@ikaritokyo.it');
+    const to = prompt('A quale indirizzo mando le email di prova (conferma, avviso negozio, scuse per il ritardo, spedizione, rimborso, fornitore)?', 'info@ikaritokyo.it');
     if (!to) return;
     const b = $('testMail'); b.disabled = true;
     try { const r = await api('test-emails', { to: to.trim() }); toast(`Inviate ${r.sent} email di prova su ${r.total} a ${to.trim()}.`); }

@@ -34,7 +34,8 @@ const META = {
   delayCode: 'ikari_delay_code',       // codice sconto dato con quella mail
   refundEmail: 'ikari_refund_email',   // ISO della mail di rimborso
   note: 'ikari_note',
-  carrierName: 'ikari_carrier_name',   // nome del corriere quando non è fra quelli noti
+  carrierName: 'ikari_carrier_name',
+  supplierEmail: 'ikari_supplier_email', // ISO dell'email al fornitore (Unique Wear)   // nome del corriere quando non è fra quelli noti
   deliveredAt: 'ikari_delivered_at',
   // Sendcloud (vedi _lib/sendcloud.js)
   scOrder: 'ikari_sc_order',           // id dell'ordine in Sendcloud
@@ -113,6 +114,7 @@ function shipmentFrom(meta) {
     refundEmailAt: m[META.refundEmail] || '',
     note: m[META.note] || '',
     deliveredAt: m[META.deliveredAt] || '',
+    supplierEmailAt: m[META.supplierEmail] || '',
     sendcloud: {
       orderId: m[META.scOrder] || '',
       sentAt: m[META.scSentAt] || '',

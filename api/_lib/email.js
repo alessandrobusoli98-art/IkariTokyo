@@ -73,15 +73,24 @@ function getTransporter() {
 }
 
 /* Invio con l'API di Resend. Torna true se Resend ha accettato il messaggio. */
-async function sendViaResend({ to, subject, html, text }) {
+/*
+ * Allegati: [{ filename, content: Buffer, contentType, cid? }]. Con `cid` l'immagine
+ * sta dentro l'email (<img src="cid:…">) invece che fra gli allegati.
+ */
+async function sendViaResend({ to, subject, html, text, attachments }) {
   const key = resendKey();
   if (!key) return false;
+  const files = (attachments || []).map((a) => ({
+    filename: a.filename, content: a.content.toString('base64'),
+    ...(a.contentType ? { content_type: a.contentType } : {}), ...(a.cid ? { content_id: a.cid } : {}),
+  }));
   try {
     const res = await fetch('https://api.resend.com/emails', {
       method: 'POST',
       headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ from: MAIL_FROM, to: [to], reply_to: OWNER_TO, subject, html, text }),
-      signal: AbortSignal.timeout(10000),
+      body: JSON.stringify({ from: MAIL_FROM, to: [to], reply_to: OWNER_TO, subject, html, text, ...(files.length ? { attachments: files } : {}) }),
+      // Con le grafiche allegate il messaggio pesa decine di MB: più tempo per caricarlo.
+      signal: AbortSignal.timeout(files.length ? 90000 : 10000),
     });
     if (res.ok) return true;
     const body = await res.json().catch(() => ({}));
@@ -92,11 +101,14 @@ async function sendViaResend({ to, subject, html, text }) {
   return false;
 }
 
-async function sendViaSmtp({ to, subject, html, text }) {
+async function sendViaSmtp({ to, subject, html, text, attachments }) {
   const t = getTransporter();
   if (!t) return false;
+  const files = (attachments || []).map((a) => ({
+    filename: a.filename, content: a.content, ...(a.contentType ? { contentType: a.contentType } : {}), ...(a.cid ? { cid: a.cid } : {}),
+  }));
   try {
-    await t.sendMail({ from: MAIL_FROM, to, replyTo: OWNER_TO, subject, html, text });
+    await t.sendMail({ from: MAIL_FROM, to, replyTo: OWNER_TO, subject, html, text, ...(files.length ? { attachments: files } : {}) });
     return true;
   } catch (err) {
     console.error('[email] SMTP, invio fallito:', subject, err.message);
@@ -345,8 +357,8 @@ function sampleOrder() {
     shipName: 'Mario Rossi',
     address: { line1: 'Via Esempio 1', line2: '', postal_code: '20121', city: 'Milano', state: 'MI', country: 'IT' },
     items: [
-      { name: 'Luffy — Nika — T-Shirt', size: 'M', qty: 1, amountTotal: 3500, image: img + 'ts-luffynika-B.png' },
-      { name: 'Gojo Satoru — Felpa', size: 'L', qty: 1, amountTotal: 6500, image: img + 'hd-gojo-B.png' },
+      { name: 'Luffy — Nika — T-Shirt', productId: 'ts-14', cat: 'tshirt', size: 'M', qty: 1, amountTotal: 3500, image: img + 'ts-luffynika-B.png' },
+      { name: 'Gojo Satoru — Felpa', productId: 'hd-1', cat: 'felpa', size: 'L', qty: 1, amountTotal: 6500, image: img + 'hd-gojo-B.png' },
     ],
     shipment: { carrier: 'poste', carrierName: 'Poste Italiane', tracking: 'RR123456789IT',
       trackingUrl: 'https://www.poste.it/cerca/index.html#/risultati-spedizioni/RR123456789IT' },
@@ -371,6 +383,8 @@ async function sendTestEmails(to) {
 }
 
 module.exports = {
+  // per _lib/fornitore.js
+  emailShell, esc, BRAND, addressLines, label, sampleOrder, OWNER_TO,
   sendTestEmails,
   isMailConfigured,
   sendMail,

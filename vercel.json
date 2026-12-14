@@ -6,6 +6,10 @@
     "formats": ["image/avif", "image/webp"],
     "minimumCacheTTL": 2678400
   },
+  "functions": {
+    "api/stripe-webhook.js": { "includeFiles": "api/_grafiche/**", "maxDuration": 120 },
+    "api/dashboard.js": { "includeFiles": "api/_grafiche/**", "maxDuration": 120 }
+  },
   "redirects": [
     { "source": "/product.html", "destination": "/product", "permanent": true }
   ],
