@@ -12,6 +12,9 @@
  *                        con un codice sconto del 15% monouso se discount
  *   POST ?op=refund-email { id }  → email di rimborso (ordine rimborsato)
  *   POST ?op=test-emails { to }  → tutte le email con un ordine d'esempio
+ *   POST ?op=sendcloud-send { id }    → manda (o aggiorna) l'ordine in Sendcloud
+ *   POST ?op=sendcloud-refresh { id } → rilegge da Sendcloud lo stato del pacco
+ *        (di solito non serve: lo aggiorna da solo /api/corriere-webhook)
  *
  *   Analytics (come nel gestionale Kaioken, senza la cucina): basta l'accesso.
  *   GET  ?op=analytics&vista=panoramica|incassi|clienti|prodotti|report
@@ -31,7 +34,8 @@
  */
 const crypto = require('crypto');
 const Stripe = require('stripe');
-const { CARRIERS, META, fetchItems, buildOrder } = require('./_lib/orders.js');
+const { CARRIERS, META, SESSION_EXPAND, fetchItems, buildOrder } = require('./_lib/orders.js');
+const sendcloud = require('./_lib/sendcloud.js');
 const {
   sendMail, shippedNotification, delayNotification, refundNotification, isMailConfigured, sendTestEmails,
 } = require('./_lib/email.js');
@@ -127,7 +131,7 @@ function troppiTentativi(chiave, max) {
 }
 
 /* ── Ordini ───────────────────────────────────────────────────── */
-const EXPAND = ['payment_intent', 'payment_intent.latest_charge', 'shipping_cost.shipping_rate'];
+const EXPAND = SESSION_EXPAND;
 
 const isPaid = (s) => s.payment_status === 'paid' || s.payment_status === 'no_payment_required';
 
@@ -214,6 +218,30 @@ async function unship(body) {
     [META.trackingUrl]: '', [META.shippedAt]: '', [META.shippedEmail]: '', [META.shippedBy]: '',
   });
   return { order: await reload(body.id) };
+}
+
+/* ── Sendcloud ────────────────────────────────────────────────── */
+async function sendcloudSend(body) {
+  const { order, piId } = await loadOrder(body.id);
+  if (order.status === 'rimborsato') throw Object.assign(new Error('Ordine rimborsato: niente da spedire'), { status: 400 });
+  try {
+    const scId = await sendcloud.pushOrder(order);
+    await saveMeta(piId, { [META.scOrder]: scId, [META.scSentAt]: new Date().toISOString(), [META.scError]: '' });
+  } catch (err) {
+    if (err && err.sendcloud) await saveMeta(piId, { [META.scError]: clip(err.message, 450) }).catch(() => {});
+    throw err;
+  }
+  return { order: await reload(body.id) };
+}
+
+async function sendcloudRefresh(body) {
+  const { order, piId } = await loadOrder(body.id);
+  const parcels = await sendcloud.parcelsFor(order);
+  if (!parcels.length) return { order, trovato: false, emailSent: false };
+  const parcel = parcels[0];
+  // Dalla lettura diretta non c'è l'ora del corriere: vale come aggiornamento più recente.
+  const r = await sendcloud.applicaPacco(stripe, piId, parcel, 0);
+  return { order: await reload(body.id), trovato: true, emailSent: r.emailSent };
 }
 
 /* ── Codice sconto per le scuse ───────────────────────────────── */
@@ -389,6 +417,7 @@ module.exports = async (req, res) => {
         orders,
         mailConfigured: isMailConfigured(),
         carriers: Object.fromEntries(Object.entries(CARRIERS).map(([k, v]) => [k, v.name])),
+        sendcloud: sendcloud.isConfigured(),
         generatedAt: new Date().toISOString(),
       });
     }
@@ -423,13 +452,14 @@ module.exports = async (req, res) => {
       return res.status(200).json(await sendTestEmails(to));
     }
 
-    if (req.method === 'POST' && ['ship', 'unship', 'note', 'delay', 'refund-email'].includes(op)) {
+    if (req.method === 'POST' && ['ship', 'unship', 'note', 'delay', 'refund-email', 'sendcloud-send', 'sendcloud-refresh'].includes(op)) {
       const body = req.body && typeof req.body === 'object' ? req.body : {};
       if (typeof body.id !== 'string' || !SESSION_ID.test(body.id)) {
         return res.status(400).json({ error: 'Ordine non valido' });
       }
       const run = { ship: () => ship(body, user), unship: () => unship(body), note: () => note(body),
-        delay: () => delay(body), 'refund-email': () => refundEmail(body) };
+        delay: () => delay(body), 'refund-email': () => refundEmail(body),
+        'sendcloud-send': () => sendcloudSend(body), 'sendcloud-refresh': () => sendcloudRefresh(body) };
       const result = await run[op]();
       return res.status(200).json(result);
     }
@@ -438,6 +468,8 @@ module.exports = async (req, res) => {
   } catch (err) {
     const status = err && err.status ? err.status : (err && err.statusCode === 404 ? 404 : 500);
     console.error('[dashboard]', op, err && err.message);
-    return res.status(status).json({ error: status === 500 ? 'Errore nel leggere Stripe. Riprova tra poco.' : err.message });
+    const msg = status === 500 ? 'Errore nel leggere Stripe. Riprova tra poco.'
+      : status === 502 ? 'Sendcloud non risponde. Riprova tra poco.' : err.message;
+    return res.status(status).json({ error: msg });
   }
 };

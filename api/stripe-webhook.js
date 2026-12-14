@@ -4,7 +4,9 @@
  * Su `checkout.session.completed` (solo se pagato):
  *   1. registra l'ordine nei log di Vercel (sempre);
  *   2. manda la conferma al CLIENTE e l'avviso al NEGOZIO (SMTP IONOS,
- *      da info@ikaritokyo.it), con la taglia di ogni articolo.
+ *      da info@ikaritokyo.it), con la taglia di ogni articolo;
+ *   3. manda l'ordine a Sendcloud, tra quelli da evadere (salvo
+ *      SENDCLOUD_AUTO=0): il tracciamento torna poi da /api/corriere-webhook.
  *
  * A differenza del redirect a success.html, questo arriva SEMPRE quando il
  * pagamento va a buon fine, anche se il cliente chiude il browser.
@@ -13,7 +15,8 @@
  * La firma si verifica sul body RAW: niente body parser di Vercel.
  */
 const Stripe = require('stripe');
-const { fetchItems, buildOrder } = require('./_lib/orders.js');
+const { META, fetchItems, buildOrder } = require('./_lib/orders.js');
+const sendcloud = require('./_lib/sendcloud.js');
 const { sendMail, customerConfirmation, ownerNotification, OWNER_TO } = require('./_lib/email.js');
 
 const stripe = Stripe(process.env.STRIPE_SECRET_KEY);
@@ -78,6 +81,22 @@ const handler = async (req, res) => {
       }
       if (order.customerEmail && await sendMail(customerConfirmation(order))) {
         console.log('[webhook] Conferma cliente inviata a', order.customerEmail);
+      }
+
+      if (sendcloud.isConfigured() && process.env.SENDCLOUD_AUTO !== '0' && order.paymentIntentId) {
+        try {
+          const scId = await sendcloud.pushOrder(order);
+          await stripe.paymentIntents.update(order.paymentIntentId, {
+            metadata: { [META.scOrder]: scId, [META.scSentAt]: new Date().toISOString(), [META.scError]: '' },
+          });
+          console.log('[webhook] Ordine mandato a Sendcloud', scId);
+        } catch (err) {
+          // Si rimanda a mano dalla dashboard, dove si vede l'errore.
+          console.error('[webhook] Sendcloud non riuscito:', err.message);
+          await stripe.paymentIntents.update(order.paymentIntentId, {
+            metadata: { [META.scError]: String(err.message).slice(0, 450) },
+          }).catch(() => {});
+        }
       }
     } catch (err) {
       /* Logghiamo ma rispondiamo 200: l'evento è valido, evitiamo retry infiniti per un errore interno. */

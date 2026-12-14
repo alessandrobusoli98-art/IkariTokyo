@@ -16,6 +16,8 @@ const CARRIERS = {
   sda:   { name: 'SDA', url: null },
   dhl:   { name: 'DHL', url: (c) => `https://www.dhl.com/it-it/home/tracciamento.html?tracking-id=${encodeURIComponent(c)}` },
   ups:   { name: 'UPS', url: (c) => `https://www.ups.com/track?loc=it_IT&tracknum=${encodeURIComponent(c)}` },
+  inpost: { name: 'InPost', url: null },
+  fedex: { name: 'FedEx', url: null },
   altro: { name: 'Corriere', url: null },
 };
 
@@ -32,7 +34,21 @@ const META = {
   delayCode: 'ikari_delay_code',       // codice sconto dato con quella mail
   refundEmail: 'ikari_refund_email',   // ISO della mail di rimborso
   note: 'ikari_note',
+  carrierName: 'ikari_carrier_name',   // nome del corriere quando non è fra quelli noti
+  deliveredAt: 'ikari_delivered_at',
+  // Sendcloud (vedi _lib/sendcloud.js)
+  scOrder: 'ikari_sc_order',           // id dell'ordine in Sendcloud
+  scSentAt: 'ikari_sc_sent_at',        // ISO dell'invio a Sendcloud
+  scError: 'ikari_sc_error',           // ultimo errore d'invio (vuoto se riuscito)
+  scParcel: 'ikari_sc_parcel',         // id del pacco
+  scStatusId: 'ikari_sc_status_id',
+  scStatus: 'ikari_sc_status',         // stato in italiano
+  scStatusAt: 'ikari_sc_status_at',    // ISO del cambio di stato
+  scStatusTs: 'ikari_sc_status_ts',    // ms dal corriere, per scartare gli aggiornamenti in ritardo
 };
+
+/* Espansioni della Checkout Session che servono a buildOrder. */
+const SESSION_EXPAND = ['payment_intent', 'payment_intent.latest_charge', 'shipping_cost.shipping_rate'];
 
 function sizeOf(product) {
   if (!product || typeof product !== 'object') return '';
@@ -86,7 +102,7 @@ function shipmentFrom(meta) {
   return {
     status: m[META.status] === 'spedito' ? 'spedito' : 'da-spedire',
     carrier: key,
-    carrierName: carrier ? carrier.name : '',
+    carrierName: (key === 'altro' && m[META.carrierName]) || (carrier ? carrier.name : ''),
     tracking: m[META.tracking] || '',
     trackingUrl: m[META.trackingUrl] || '',
     shippedAt: m[META.shippedAt] || '',
@@ -96,6 +112,16 @@ function shipmentFrom(meta) {
     delayCode: m[META.delayCode] || '',
     refundEmailAt: m[META.refundEmail] || '',
     note: m[META.note] || '',
+    deliveredAt: m[META.deliveredAt] || '',
+    sendcloud: {
+      orderId: m[META.scOrder] || '',
+      sentAt: m[META.scSentAt] || '',
+      error: m[META.scError] || '',
+      parcelId: m[META.scParcel] || '',
+      statusId: Number(m[META.scStatusId] || 0) || 0,
+      status: m[META.scStatus] || '',
+      statusAt: m[META.scStatusAt] || '',
+    },
   };
 }
 
@@ -141,4 +167,4 @@ function buildOrder(session, items) {
   };
 }
 
-module.exports = { CARRIERS, META, fetchItems, buildOrder, mapLineItem, categoryOf };
+module.exports = { CARRIERS, META, SESSION_EXPAND, fetchItems, buildOrder, mapLineItem, categoryOf };

@@ -125,6 +125,19 @@
     .check { display: flex; gap: 8px; align-items: center; font-size: 14px; margin: 2px 0 12px; cursor: pointer; }
     .check input { width: 16px; height: 16px; accent-color: var(--red); }
     .shipped { font-size: 14px; line-height: 1.6; }
+    .sc { border: 1px solid var(--line); padding: 14px; margin: 6px 0 12px; }
+    .sc-head { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; margin-bottom: 10px; font-size: 12px; letter-spacing: .1em; text-transform: uppercase; color: var(--mid); }
+    .steps { list-style: none; display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; margin: 0 0 10px; padding: 0; }
+    .steps li { font-size: 11px; line-height: 1.3; color: var(--mid); padding-top: 8px; border-top: 3px solid var(--line); }
+    .steps li.on { color: var(--dark); border-top-color: var(--ok); }
+    .steps li.now { color: var(--dark); font-weight: 600; border-top-color: var(--red); }
+    .steps li.end { font-weight: 600; }
+    .sc-status { font-size: 14px; line-height: 1.5; margin: 0 0 10px; }
+    .sc-status.warn { color: var(--warn); background: var(--warn-pale); padding: 8px 10px; }
+    .sc-status code { font: 600 14px var(--mono); background: var(--bg); padding: 1px 6px; }
+    .manual { margin-top: 10px; }
+    .manual summary { cursor: pointer; font-size: 13px; color: var(--mid); padding: 4px 0; }
+    .manual[open] summary { margin-bottom: 6px; }
     .shipped code { font: 600 15px var(--mono); background: var(--bg); padding: 1px 6px; }
     .muted { color: var(--mid); font-size: 13px; }
     .note textarea { min-height: 54px; resize: vertical; font-size: 14px; }
@@ -237,7 +250,7 @@
 (() => {
   const API = '/api/dashboard';
   const $ = (id) => document.getElementById(id);
-  const state = { orders: [], carriers: {}, mail: true, period: 'all', status: 'da-spedire', q: '' };
+  const state = { orders: [], carriers: {}, mail: true, sendcloud: false, period: 'all', status: 'da-spedire', q: '' };
 
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const eur = (cents) => new Intl.NumberFormat('it-IT', { style: 'currency', currency: 'EUR' }).format((cents || 0) / 100);
@@ -322,7 +335,7 @@
       const prev = state.orders.length;
       const data = await api('orders');
       state.orders = data.orders.sort((a, b) => b.created - a.created);
-      state.carriers = data.carriers; state.mail = data.mailConfigured;
+      state.carriers = data.carriers; state.mail = data.mailConfigured; state.sendcloud = Boolean(data.sendcloud);
       $('mailBanner').hidden = state.mail;
       $('updated').textContent = 'Aggiornato ' + new Date(data.generatedAt).toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' });
       if (quiet && state.orders.length > prev && prev > 0) toast(`${state.orders.length - prev} nuovo ordine!`);
@@ -379,9 +392,53 @@
       COUNTRIES[a.country] || a.country].filter(Boolean).join('\n');
   }
 
+  /* Fase del pacco dallo stato Sendcloud (stessi id di _lib/sendcloud.js). */
+  function scFase(id) {
+    if (!id) return '';
+    if ([999, 1001].includes(id)) return 'etichetta';
+    if ([1000, 1, 13].includes(id)) return 'pronta';
+    if ([11, 93].includes(id)) return 'consegnato';
+    if ([2000, 1998, 1999, 2001].includes(id)) return 'annullata';
+    if ([1002, 15, 8, 80, 62991, 62992, 62996, 62997, 94].includes(id)) return 'problema';
+    if (id === 1337) return '';
+    return 'viaggio'; // in viaggio, in consegna, al punto di ritiro
+  }
+
+  function sendcloudBox(o) {
+    const s = o.shipment; const sc = s.sendcloud || {};
+    const f = scFase(sc.statusId);
+    const presa = Boolean(s.status === 'spedito' && s.shippedBy === 'Sendcloud') || ['viaggio', 'consegnato'].includes(f);
+    const passi = [
+      ['In Sendcloud', Boolean(sc.sentAt || sc.parcelId)],
+      ['Etichetta', Boolean(sc.parcelId && f && f !== 'etichetta' && f !== 'annullata')],
+      ['Al corriere', presa],
+      ['Consegnato', Boolean(s.deliveredAt) || f === 'consegnato'],
+    ];
+    let ultimo = -1; passi.forEach(([, ok], i) => { if (ok) ultimo = i; });
+    const fine = ultimo === passi.length - 1; // consegnato: tutto verde
+    const steps = passi.map(([t, ok], i) => `<li class="${i === ultimo && !fine ? 'now' : ok ? 'on' : ''}${i === ultimo && fine ? ' end' : ''}">${t}</li>`).join('');
+    let stato;
+    if (sc.status) {
+      stato = `<p class="sc-status${f === 'problema' || f === 'annullata' ? ' warn' : ''}"><b>${esc(sc.status)}</b>${sc.statusAt ? ` · ${esc(day(sc.statusAt))}` : ''}
+        ${s.tracking ? `<br>${esc(s.carrierName || 'Corriere')} <code>${esc(s.tracking)}</code>${s.trackingUrl ? ` · <a href="${esc(s.trackingUrl)}" target="_blank" rel="noopener">segui il pacco</a>` : ''}` : ''}</p>`;
+    } else if (sc.sentAt) {
+      stato = `<p class="sc-status">Mandato il ${esc(day(sc.sentAt))}. In attesa che Unique Wear crei l'etichetta in Sendcloud: poi il tracciamento si aggiorna da solo.</p>`;
+    } else {
+      stato = `<p class="sc-status">Non ancora in Sendcloud. Mandalo e comparirà tra gli ordini da evadere di Unique Wear.</p>`;
+    }
+    const err = sc.error ? `<p class="sc-status warn">Ultimo invio non riuscito: ${esc(sc.error)}</p>` : '';
+    const btns = [];
+    if (!sc.sentAt && !sc.parcelId) btns.push(`<button class="btn small red" data-act="sc-send" data-id="${esc(o.id)}" type="button">Invia a Sendcloud</button>`);
+    if (sc.sentAt || sc.parcelId) btns.push(`<button class="btn small ghost" data-act="sc-refresh" data-id="${esc(o.id)}" type="button">Aggiorna stato</button>`);
+    if (sc.sentAt && !sc.parcelId) btns.push(`<button class="btn small ghost" data-act="sc-send" data-id="${esc(o.id)}" type="button">Rimanda i dati</button>`);
+    return `<div class="sc"><div class="sc-head"><span>Sendcloud</span>${sc.parcelId ? `<span>pacco ${esc(sc.parcelId)}</span>` : ''}</div>
+      <ol class="steps">${steps}</ol>${stato}${err}<div class="row">${btns.join('')}</div></div>`;
+  }
+
   function card(o) {
     const cls = o.status === 'spedito' ? 'done' : o.status === 'rimborsato' ? 'refund' : 'todo';
-    const badge = { 'da-spedire': 'Da spedire', spedito: 'Spedito', rimborsato: 'Rimborsato' }[o.status];
+    const badge = o.status === 'spedito' && o.shipment.deliveredAt ? 'Consegnato'
+      : { 'da-spedire': 'Da spedire', spedito: 'Spedito', rimborsato: 'Rimborsato' }[o.status];
     const items = o.items.map((i) => `
       <div class="item">
         ${i.image ? `<img src="${esc(i.image)}" alt="" loading="lazy">` : ''}
@@ -399,9 +456,11 @@
         <p class="muted">${s.refundEmailAt ? 'Email di rimborso inviata il ' + esc(day(s.refundEmailAt)) : 'Email di rimborso non inviata'}</p>
         ${canMail ? `<div class="row"><button class="btn small ghost" data-act="refund-email" data-id="${esc(o.id)}" type="button">${s.refundEmailAt ? 'Reinvia email rimborso' : 'Invia email rimborso'}</button></div>` : ''}`;
     } else if (o.status === 'spedito') {
-      ship = `<div class="shipped">
-          Spedito il ${esc(day(s.shippedAt))} con <b>${esc(s.carrierName || '—')}</b>${s.shippedBy ? ` <span class="muted">· da ${esc(s.shippedBy)}</span>` : ''}<br>
-          ${s.tracking ? `Numero <code>${esc(s.tracking)}</code>${s.trackingUrl ? ` · <a href="${esc(s.trackingUrl)}" target="_blank" rel="noopener">segui il pacco</a>` : ''}<br>` : ''}
+      const sc = s.sendcloud || {};
+      const conBox = state.sendcloud && Boolean(sc.sentAt || sc.parcelId);
+      ship = `${conBox ? sendcloudBox(o) : ''}<div class="shipped">
+          Spedito il ${esc(day(s.shippedAt))}${conBox && sc.parcelId ? '' : ` con <b>${esc(s.carrierName || '—')}</b>`}${s.shippedBy ? ` <span class="muted">· da ${esc(s.shippedBy)}</span>` : ''}<br>
+          ${s.tracking && !(conBox && sc.parcelId) ? `Numero <code>${esc(s.tracking)}</code>${s.trackingUrl ? ` · <a href="${esc(s.trackingUrl)}" target="_blank" rel="noopener">segui il pacco</a>` : ''}<br>` : ''}
           <span class="muted">${s.emailSentAt ? 'Email al cliente inviata il ' + esc(day(s.emailSentAt)) : 'Email di spedizione non inviata'}</span>
         </div>
         <div class="row">
@@ -409,7 +468,7 @@
           <button class="btn small ghost" data-act="unship" data-id="${esc(o.id)}" type="button">Annulla spedito</button>
         </div>`;
     } else {
-      ship = `<form class="shipbox" data-ship="${esc(o.id)}">
+      const manuale = `<form class="shipbox" data-ship="${esc(o.id)}">
           <div class="two">
             <label class="field"><span>Corriere</span><select name="carrier">${carrierOpts}</select></label>
             <label class="field"><span>N. spedizione</span><input name="tracking" maxlength="60" autocomplete="off" placeholder="facoltativo"></label>
@@ -417,7 +476,8 @@
           <label class="field"><span>Link tracciamento · facoltativo, per Poste/DHL/UPS si crea da solo</span><input name="trackingUrl" type="url" placeholder="https://…"></label>
           ${o.customerEmail ? `<label class="check"><input type="checkbox" name="notify" ${state.mail ? 'checked' : 'disabled'}> Invia l'email di spedizione a ${esc(o.customerEmail)}</label>` : ''}
           <button class="btn red" type="submit">Segna come spedito</button>
-        </form>
+        </form>`;
+      ship = `${state.sendcloud ? `${sendcloudBox(o)}<details class="manual"><summary>Spedito senza Sendcloud? Segnalo a mano</summary>${manuale}</details>` : manuale}
         ${canMail ? `<div class="delaybox">
           <p class="muted">${s.delayEmailAt ? `Email di scuse per il ritardo inviata il ${esc(day(s.delayEmailAt))}${s.delayCode ? ` · codice <code>${esc(s.delayCode)}</code>` : ''}` : 'In ritardo? Avvisa il cliente con un\'email di scuse.'}</p>
           <div class="row">
@@ -503,10 +563,19 @@
     if (b.dataset.act === 'resend' && !confirm(`Mandare a ${o.customerEmail} l'email di spedizione?`)) return;
     const withCode = b.dataset.discount === '1';
     if (b.dataset.act === 'delay' && !confirm(`Mandare a ${o.customerEmail} l'email di scuse per il ritardo${withCode ? (o.shipment.delayCode ? ` con il codice ${o.shipment.delayCode}` : ' con un nuovo codice sconto del 15%') : ', senza codice sconto'}?`)) return;
+    if (b.dataset.act === 'sc-send' && !confirm(o.shipment.sendcloud && o.shipment.sendcloud.sentAt
+      ? `Rimandare a Sendcloud i dati aggiornati dell'ordine #${num(o.id)}?`
+      : `Mandare l'ordine #${num(o.id)} a Sendcloud? Comparirà tra gli ordini da evadere di Unique Wear.`)) return;
     if (b.dataset.act === 'refund-email' && !confirm(`Mandare a ${o.customerEmail} l'email di rimborso (${eur(o.refunded)})?`)) return;
     b.disabled = true;
     try {
-      if (b.dataset.act === 'unship') {
+      if (b.dataset.act === 'sc-send') {
+        replace((await api('sendcloud-send', { id: o.id })).order); toast('Ordine mandato a Sendcloud.');
+      } else if (b.dataset.act === 'sc-refresh') {
+        const r = await api('sendcloud-refresh', { id: o.id });
+        replace(r.order);
+        toast(!r.trovato ? 'Nessun pacco ancora: l\'etichetta non è stata creata.' : r.emailSent ? 'Stato aggiornato, email di spedizione inviata al cliente.' : 'Stato aggiornato.');
+      } else if (b.dataset.act === 'unship') {
         replace((await api('unship', { id: o.id })).order); toast('Ordine riportato tra quelli da spedire.');
       } else if (b.dataset.act === 'resend') {
         const s = o.shipment;
@@ -534,12 +603,13 @@
   $('refresh').addEventListener('click', () => load());
 
   $('csv').addEventListener('click', () => {
-    const rows = [['Numero', 'Data', 'Stato', 'Cliente', 'Email', 'Telefono', 'Indirizzo', 'Articoli', 'Spedizione', 'Totale', 'Rimborsato', 'Corriere', 'Tracking', 'Nota']];
+    const rows = [['Numero', 'Data', 'Stato', 'Cliente', 'Email', 'Telefono', 'Indirizzo', 'Articoli', 'Spedizione', 'Totale', 'Rimborsato', 'Corriere', 'Tracking', 'Stato corriere', 'Consegnato', 'Nota']];
     for (const o of state.orders.filter(inPeriod)) {
       rows.push([num(o.id), new Date(o.created * 1000).toISOString(), o.status, o.customerName, o.customerEmail, o.phone,
         addressText(o).replace(/\n/g, ', '), o.items.map((i) => `${i.qty}x ${i.name}${i.size ? ' (' + i.size + ')' : ''}`).join(' | '),
         (o.shippingCost / 100).toFixed(2), (o.total / 100).toFixed(2), (o.refunded / 100).toFixed(2),
-        o.shipment.carrierName, o.shipment.tracking, o.shipment.note]);
+        o.shipment.carrierName, o.shipment.tracking, (o.shipment.sendcloud && o.shipment.sendcloud.status) || '',
+        o.shipment.deliveredAt || '', o.shipment.note]);
     }
     const csv = rows.map((r) => r.map((v) => {
       let s = String(v == null ? '' : v);
