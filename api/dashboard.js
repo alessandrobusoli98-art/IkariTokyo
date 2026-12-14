@@ -212,7 +212,8 @@ async function unship(body) {
 const DELAY_COUPON = 'IKARI-SCUSE-15';
 const DELAY_PERCENT = 15;
 
-/* Un solo coupon Stripe (15%, una volta) e un codice monouso per ogni ordine. */
+/* Un solo coupon Stripe (15%) e, per ogni ordine, un codice monouso
+ * (max_redemptions: 1): usato una volta, Stripe lo rifiuta per sempre. */
 async function ensureDelayCoupon() {
   try {
     return await stripe.coupons.retrieve(DELAY_COUPON);
@@ -240,15 +241,24 @@ async function createDelayCode(orderId) {
   throw new Error('Non riesco a creare il codice sconto');
 }
 
+/* Il codice è ancora utilizzabile? (attivo e mai usato) */
+async function codeStillValid(code) {
+  const found = await stripe.promotionCodes.list({ code, limit: 1 });
+  const promo = found && found.data && found.data[0];
+  return Boolean(promo && promo.active && promo.times_redeemed < (promo.max_redemptions || 1));
+}
+
 async function delay(body) {
   const { order, piId } = await loadOrder(body.id);
   if (!order.customerEmail) throw Object.assign(new Error('Questo ordine non ha un\'email cliente'), { status: 400 });
   if (!isMailConfigured()) throw Object.assign(new Error('Email spente: mancano RESEND_API_KEY e SMTP_PASS'), { status: 503 });
   let code = '';
   if (body.discount === true) {
-    // Lo stesso ordine tiene sempre lo stesso codice, anche se la mail si reinvia.
-    code = order.shipment.delayCode || await createDelayCode(order.id);
-    if (!order.shipment.delayCode) await saveMeta(piId, { [META.delayCode]: code });
+    // Reinviando la mail si ripete lo stesso codice finché non è stato usato;
+    // un codice già usato (o disattivato) non si rimanda mai: se ne crea uno nuovo.
+    const previous = order.shipment.delayCode;
+    code = previous && await codeStillValid(previous) ? previous : await createDelayCode(order.id);
+    if (code !== previous) await saveMeta(piId, { [META.delayCode]: code });
   }
   const emailSent = await sendMail(delayNotification(order, code, DELAY_PERCENT));
   if (emailSent) await saveMeta(piId, { [META.delayEmail]: new Date().toISOString() });
