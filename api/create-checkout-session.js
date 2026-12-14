@@ -95,6 +95,8 @@ module.exports = async (req, res) => {
           product_data: {
             name: `${product.name} — ${tipo}`,
             description: `Taglia: ${size}`,
+            // Letti dalla dashboard e dalle email: la taglia non deve dipendere dal testo.
+            metadata: { product_id: product.id, size },
             ...(img ? { images: [img] } : {}),
           },
           unit_amount: Math.round(product.price * 100),

@@ -1,0 +1,233 @@
+/*
+ * API della dashboard ordini (/dashboard).
+ *
+ *   GET  ?op=session   → 200 se il cookie è valido, altrimenti 401
+ *   GET  ?op=orders    → tutti gli ordini pagati, letti da Stripe
+ *   POST ?op=login     { password }
+ *   POST ?op=logout
+ *   POST ?op=ship      { id, carrier, tracking, trackingUrl?, notify }
+ *   POST ?op=unship    { id }
+ *   POST ?op=note      { id, note }
+ *
+ * Accesso con una sola password (DASHBOARD_PASSWORD su Vercel). Il cookie è
+ * firmato con una chiave derivata dalla password: cambiandola, tutte le
+ * sessioni aperte decadono. Senza la variabile la dashboard resta chiusa.
+ */
+const crypto = require('crypto');
+const Stripe = require('stripe');
+const { CARRIERS, META, fetchItems, buildOrder } = require('./_lib/orders.js');
+const { sendMail, shippedNotification, isMailConfigured } = require('./_lib/email.js');
+
+const stripe = Stripe(process.env.STRIPE_SECRET_KEY);
+
+const COOKIE = 'ikari_dash';
+const SESSION_DAYS = 30;
+const SESSION_ID = /^cs_(live|test)_[A-Za-z0-9]{10,200}$/;
+
+const password = () => String(process.env.DASHBOARD_PASSWORD || '');
+
+/* ── Sessione ─────────────────────────────────────────────────── */
+function signingKey() {
+  return crypto.createHmac('sha256', password()).update('ikari-dashboard-session-v1').digest();
+}
+function sign(exp) {
+  return crypto.createHmac('sha256', signingKey()).update(String(exp)).digest('base64url');
+}
+function makeToken() {
+  const exp = Date.now() + SESSION_DAYS * 86400e3;
+  return `${exp}.${sign(exp)}`;
+}
+function readCookie(req, name) {
+  const raw = String(req.headers.cookie || '');
+  for (const part of raw.split(';')) {
+    const i = part.indexOf('=');
+    if (i > -1 && part.slice(0, i).trim() === name) return part.slice(i + 1).trim();
+  }
+  return '';
+}
+function isAuthed(req) {
+  if (!password()) return false;
+  const [exp, mac] = readCookie(req, COOKIE).split('.');
+  if (!exp || !mac || !/^\d+$/.test(exp) || Number(exp) < Date.now()) return false;
+  const a = Buffer.from(mac);
+  const b = Buffer.from(sign(exp));
+  return a.length === b.length && crypto.timingSafeEqual(a, b);
+}
+function setCookie(res, value, maxAge) {
+  res.setHeader('Set-Cookie',
+    `${COOKIE}=${value}; Path=/api/dashboard; Max-Age=${maxAge}; HttpOnly; Secure; SameSite=Strict`);
+}
+function samePassword(input) {
+  const a = crypto.createHash('sha256').update(String(input)).digest();
+  const b = crypto.createHash('sha256').update(password()).digest();
+  return crypto.timingSafeEqual(a, b);
+}
+
+/* Freno ai tentativi di accesso, per indirizzo (memoria dell'istanza). */
+const tentativi = new Map();
+function troppiTentativi(ip) {
+  const ora = Date.now();
+  const finestra = 15 * 60 * 1000;
+  const recenti = (tentativi.get(ip) || []).filter((t) => ora - t < finestra);
+  recenti.push(ora);
+  tentativi.set(ip, recenti);
+  if (tentativi.size > 1000) {
+    for (const [k, v] of tentativi) if (v.every((t) => ora - t >= finestra)) tentativi.delete(k);
+  }
+  return recenti.length > 8;
+}
+
+/* ── Ordini ───────────────────────────────────────────────────── */
+const EXPAND = ['payment_intent', 'payment_intent.latest_charge', 'shipping_cost.shipping_rate'];
+
+const isPaid = (s) => s.payment_status === 'paid' || s.payment_status === 'no_payment_required';
+
+async function mapLimit(list, limit, fn) {
+  const out = new Array(list.length);
+  let next = 0;
+  const workers = Array.from({ length: Math.min(limit, list.length) }, async () => {
+    while (next < list.length) {
+      const i = next++;
+      out[i] = await fn(list[i]);
+    }
+  });
+  await Promise.all(workers);
+  return out;
+}
+
+async function listOrders() {
+  const sessions = await stripe.checkout.sessions
+    .list({ status: 'complete', limit: 100, expand: EXPAND.map((e) => 'data.' + e) })
+    .autoPagingToArray({ limit: 2000 });
+  const paid = sessions.filter(isPaid);
+  return mapLimit(paid, 6, async (s) => buildOrder(s, await fetchItems(stripe, s.id)));
+}
+
+async function loadOrder(id) {
+  const session = await stripe.checkout.sessions.retrieve(id, { expand: EXPAND });
+  if (!isPaid(session)) throw Object.assign(new Error('Ordine non pagato'), { status: 404 });
+  const piId = session.payment_intent && session.payment_intent.id;
+  if (!piId) throw Object.assign(new Error('Pagamento non trovato per questo ordine'), { status: 409 });
+  return { session, order: buildOrder(session, await fetchItems(stripe, id)), piId };
+}
+
+async function saveMeta(piId, metadata) {
+  await stripe.paymentIntents.update(piId, { metadata });
+}
+
+const clip = (v, n) => String(v == null ? '' : v).trim().slice(0, n);
+
+async function reload(id) {
+  return (await loadOrder(id)).order;
+}
+
+async function ship(body) {
+  const { order, piId } = await loadOrder(body.id);
+  const carrier = CARRIERS[body.carrier] ? body.carrier : '';
+  if (!carrier) throw Object.assign(new Error('Scegli il corriere'), { status: 400 });
+  const tracking = clip(body.tracking, 60).replace(/\s+/g, '');
+  if (tracking && !/^[A-Za-z0-9-]{4,60}$/.test(tracking)) {
+    throw Object.assign(new Error('Numero di spedizione non valido (solo lettere, cifre e trattini)'), { status: 400 });
+  }
+  let trackingUrl = clip(body.trackingUrl, 400);
+  if (trackingUrl && !/^https:\/\/[^\s"<>]+$/i.test(trackingUrl)) {
+    throw Object.assign(new Error('Il link di tracciamento deve iniziare con https://'), { status: 400 });
+  }
+  if (!trackingUrl && tracking && CARRIERS[carrier].url) trackingUrl = CARRIERS[carrier].url(tracking);
+
+  const shippedAt = order.shipment.shippedAt || new Date().toISOString();
+  await saveMeta(piId, {
+    [META.status]: 'spedito',
+    [META.carrier]: carrier,
+    [META.tracking]: tracking,
+    [META.trackingUrl]: trackingUrl,
+    [META.shippedAt]: shippedAt,
+  });
+
+  let emailSent = false;
+  if (body.notify === true && order.customerEmail) {
+    const updated = {
+      ...order,
+      shipment: { ...order.shipment, carrier, carrierName: CARRIERS[carrier].name, tracking, trackingUrl },
+    };
+    emailSent = await sendMail(shippedNotification(updated));
+    if (emailSent) await saveMeta(piId, { [META.shippedEmail]: new Date().toISOString() });
+  }
+  return { order: await reload(body.id), emailSent };
+}
+
+async function unship(body) {
+  const { piId } = await loadOrder(body.id);
+  // Stringa vuota = Stripe cancella la chiave.
+  await saveMeta(piId, {
+    [META.status]: '', [META.carrier]: '', [META.tracking]: '',
+    [META.trackingUrl]: '', [META.shippedAt]: '', [META.shippedEmail]: '',
+  });
+  return { order: await reload(body.id) };
+}
+
+async function note(body) {
+  const { piId } = await loadOrder(body.id);
+  await saveMeta(piId, { [META.note]: clip(body.note, 450) });
+  return { order: await reload(body.id) };
+}
+
+/* ── Handler ──────────────────────────────────────────────────── */
+module.exports = async (req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  res.setHeader('X-Robots-Tag', 'noindex, nofollow');
+  const op = String((req.query && req.query.op) || '');
+
+  if (!password()) {
+    return res.status(503).json({ error: 'Dashboard non configurata: manca DASHBOARD_PASSWORD su Vercel.' });
+  }
+
+  if (req.method === 'POST') {
+    // Oltre a SameSite=Strict: un form di un altro sito non può aggiungere questa intestazione.
+    if (req.headers['x-ikari-dashboard'] !== '1') return res.status(403).json({ error: 'Richiesta non valida' });
+  }
+
+  try {
+    if (req.method === 'POST' && op === 'login') {
+      const ip = String(req.headers['x-forwarded-for'] || '').split(',')[0].trim() || 'ignoto';
+      if (troppiTentativi(ip)) return res.status(429).json({ error: 'Troppi tentativi: riprova fra qualche minuto.' });
+      const input = req.body && typeof req.body.password === 'string' ? req.body.password.slice(0, 200) : '';
+      if (!input || !samePassword(input)) return res.status(401).json({ error: 'Password non corretta.' });
+      setCookie(res, makeToken(), SESSION_DAYS * 86400);
+      return res.status(200).json({ ok: true });
+    }
+    if (req.method === 'POST' && op === 'logout') {
+      setCookie(res, '', 0);
+      return res.status(200).json({ ok: true });
+    }
+
+    if (!isAuthed(req)) return res.status(401).json({ error: 'Accesso richiesto' });
+
+    if (req.method === 'GET' && op === 'session') return res.status(200).json({ ok: true });
+
+    if (req.method === 'GET' && op === 'orders') {
+      const orders = await listOrders();
+      return res.status(200).json({
+        orders,
+        mailConfigured: isMailConfigured(),
+        carriers: Object.fromEntries(Object.entries(CARRIERS).map(([k, v]) => [k, v.name])),
+        generatedAt: new Date().toISOString(),
+      });
+    }
+
+    if (req.method === 'POST' && ['ship', 'unship', 'note'].includes(op)) {
+      const body = req.body && typeof req.body === 'object' ? req.body : {};
+      if (typeof body.id !== 'string' || !SESSION_ID.test(body.id)) {
+        return res.status(400).json({ error: 'Ordine non valido' });
+      }
+      const result = op === 'ship' ? await ship(body) : op === 'unship' ? await unship(body) : await note(body);
+      return res.status(200).json(result);
+    }
+
+    return res.status(404).json({ error: 'Operazione sconosciuta' });
+  } catch (err) {
+    const status = err && err.status ? err.status : (err && err.statusCode === 404 ? 404 : 500);
+    console.error('[dashboard]', op, err && err.message);
+    return res.status(status).json({ error: status === 500 ? 'Errore nel leggere Stripe. Riprova tra poco.' : err.message });
+  }
+};

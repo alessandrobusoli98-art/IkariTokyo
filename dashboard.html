@@ -1,0 +1,486 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="robots" content="noindex, nofollow">
+  <title>Dashboard ordini — IkariTokyo</title>
+  <link rel="icon" type="image/jpeg" href="assets/favicon.jpg">
+  <style>
+    :root {
+      --red: #c41230; --red-pale: #fff0f1; --dark: #0c0c0c; --mid: #666; --light: #cfcfcf;
+      --line: #ececec; --bg: #f6f6f4; --ok: #1f7a4a; --ok-pale: #e9f6ef; --warn: #a85b00; --warn-pale: #fff4e5;
+      --serif: "PPEditorialNew", "PT Serif", Georgia, "Times New Roman", serif;
+      --sans: "PPNeueMontreal", "Helvetica Neue", Helvetica, Arial, sans-serif;
+      --mono: ui-monospace, Menlo, Consolas, monospace;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: var(--bg); color: var(--dark); font: 15px/1.5 var(--sans); -webkit-font-smoothing: antialiased; }
+    button, input, select, textarea { font: inherit; color: inherit; }
+    a { color: var(--red); }
+    [hidden] { display: none !important; }
+    .wrap { max-width: 1180px; margin: 0 auto; padding: 0 20px; }
+
+    /* header */
+    .top { position: sticky; top: 0; z-index: 20; background: var(--dark); color: #fff; border-bottom: 3px solid var(--red); }
+    .top .wrap { display: flex; align-items: center; gap: 16px; height: 62px; }
+    .top img { height: 30px; }
+    .top h1 { font: 700 13px/1 var(--sans); letter-spacing: .22em; text-transform: uppercase; margin: 0; color: rgba(255,255,255,.7); }
+    .top .sp { flex: 1; }
+    .top .updated { font-size: 12px; color: rgba(255,255,255,.5); }
+    .btn { display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--dark); background: var(--dark); color: #fff; padding: 9px 16px; font-size: 13px; letter-spacing: .04em; text-transform: uppercase; cursor: pointer; text-decoration: none; }
+    .btn:hover { background: var(--red); border-color: var(--red); }
+    .btn:disabled { opacity: .5; cursor: wait; }
+    .btn.ghost { background: transparent; color: var(--dark); }
+    .btn.ghost:hover { color: #fff; }
+    .btn.red { background: var(--red); border-color: var(--red); }
+    .btn.red:hover { background: var(--dark); border-color: var(--dark); }
+    .btn.small { padding: 6px 10px; font-size: 11px; }
+    .top .btn { border-color: rgba(255,255,255,.25); background: transparent; color: #fff; }
+    .top .btn:hover { border-color: var(--red); background: var(--red); }
+
+    /* login */
+    .login { min-height: 100vh; display: grid; place-items: center; padding: 20px; background: var(--dark); }
+    .login form { width: 100%; max-width: 380px; background: #fff; padding: 40px 34px; border-top: 4px solid var(--red); }
+    .login img { height: 44px; display: block; margin: 0 auto 22px; }
+    .login h2 { font: 400 26px/1.2 var(--serif); text-align: center; margin: 0 0 24px; }
+    .field { display: block; margin-bottom: 14px; }
+    .field span { display: block; font-size: 11px; letter-spacing: .12em; text-transform: uppercase; color: var(--mid); margin-bottom: 6px; }
+    .field input, .field select, .field textarea { width: 100%; border: 1px solid var(--light); background: #fff; padding: 10px 12px; border-radius: 0; }
+    .field input:focus, .field select:focus, .field textarea:focus { outline: 2px solid var(--red); outline-offset: -1px; border-color: var(--red); }
+    .login .btn { width: 100%; justify-content: center; padding: 13px; }
+    .err { color: var(--red); font-size: 14px; min-height: 21px; margin: 4px 0 10px; }
+
+    /* banner */
+    .banner { margin: 20px 0 0; padding: 12px 16px; background: var(--warn-pale); color: var(--warn); border-left: 3px solid var(--warn); font-size: 14px; }
+
+    /* kpi */
+    .kpis { display: grid; grid-template-columns: repeat(5, 1fr); gap: 1px; background: var(--line); border: 1px solid var(--line); margin: 22px 0 0; }
+    .kpi { background: #fff; padding: 18px 20px; }
+    .kpi b { display: block; font: 400 30px/1.1 var(--serif); font-variant-numeric: tabular-nums; }
+    .kpi span { font-size: 11px; letter-spacing: .12em; text-transform: uppercase; color: var(--mid); }
+    .kpi.hot b { color: var(--red); }
+
+    /* toolbar */
+    .bar { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; margin: 22px 0 14px; }
+    .chips { display: flex; flex-wrap: wrap; gap: 1px; background: var(--dark); border: 1px solid var(--dark); }
+    .chips button { flex: 1 1 auto; border: 0; background: #fff; padding: 8px 14px; font-size: 12px; letter-spacing: .06em; text-transform: uppercase; cursor: pointer; white-space: nowrap; }
+    .chips button[aria-pressed="true"] { background: var(--dark); color: #fff; }
+    .chips button .n:empty { display: none; }
+    .chips button .n { display: inline-block; min-width: 18px; margin-left: 6px; padding: 0 5px; font-size: 11px; background: var(--red); color: #fff; border-radius: 9px; text-align: center; }
+    .search { flex: 1; min-width: 200px; border: 1px solid var(--light); background: #fff; padding: 9px 12px; }
+    .search:focus { outline: 2px solid var(--red); outline-offset: -1px; }
+
+    /* layout */
+    .grid { display: grid; grid-template-columns: 1fr 290px; gap: 22px; align-items: start; padding-bottom: 60px; }
+    .side { position: sticky; top: 84px; background: #fff; border: 1px solid var(--line); padding: 18px 20px; }
+    .side h3 { font: 400 20px/1.2 var(--serif); margin: 0 0 12px; }
+    .side ol { margin: 0; padding: 0; list-style: none; counter-reset: r; }
+    .side li { display: flex; gap: 10px; padding: 8px 0; border-top: 1px solid var(--line); font-size: 14px; counter-increment: r; }
+    .side li::before { content: counter(r); color: var(--mid); font-variant-numeric: tabular-nums; width: 14px; }
+    .side li span { flex: 1; }
+    .side li b { font-variant-numeric: tabular-nums; }
+    .empty { background: #fff; border: 1px dashed var(--light); padding: 40px; text-align: center; color: var(--mid); }
+
+    /* order card */
+    .order { background: #fff; border: 1px solid var(--line); margin-bottom: 14px; }
+    .order.todo { border-left: 4px solid var(--red); }
+    .order.done { border-left: 4px solid var(--ok); }
+    .order.refund { border-left: 4px solid var(--light); opacity: .8; }
+    .ohead { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 14px; padding: 16px 20px; border-bottom: 1px solid var(--line); }
+    .ohead .num { font: 400 22px/1 var(--serif); }
+    .ohead .date { color: var(--mid); font-size: 13px; }
+    .ohead .tot { margin-left: auto; font: 700 20px/1 var(--sans); font-variant-numeric: tabular-nums; }
+    .badge { display: inline-block; font-size: 11px; letter-spacing: .1em; text-transform: uppercase; padding: 3px 8px; }
+    .badge.todo { background: var(--red-pale); color: var(--red); }
+    .badge.done { background: var(--ok-pale); color: var(--ok); }
+    .badge.refund { background: #eee; color: var(--mid); }
+    .obody { display: grid; grid-template-columns: 1.25fr 1fr; gap: 0; }
+    .obody > div { padding: 16px 20px; }
+    .obody > div + div { border-left: 1px solid var(--line); }
+    .lbl { font-size: 11px; letter-spacing: .12em; text-transform: uppercase; color: var(--mid); margin: 0 0 8px; }
+    .lbl:not(:first-child) { margin-top: 18px; }
+    .item { display: flex; align-items: center; gap: 12px; padding: 8px 0; border-bottom: 1px solid var(--line); }
+    .item img { width: 48px; height: 48px; object-fit: cover; background: var(--bg); flex: none; }
+    .item .nm { flex: 1; font-size: 14px; line-height: 1.35; }
+    .size { display: inline-block; margin-top: 3px; padding: 1px 8px; border: 1.5px solid var(--dark); font: 700 12px/1.5 var(--sans); letter-spacing: .05em; }
+    .item .am { font-variant-numeric: tabular-nums; white-space: nowrap; font-size: 14px; }
+    .item .q { color: var(--mid); font-size: 13px; }
+    .sum { display: flex; justify-content: space-between; font-size: 13px; color: var(--mid); padding-top: 8px; }
+    .addr { font-size: 14px; line-height: 1.55; white-space: pre-line; }
+    .who { font-size: 14px; line-height: 1.55; word-break: break-word; }
+    .row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+    .shipbox { background: var(--bg); padding: 14px; margin-top: 6px; }
+    .shipbox .two { display: grid; grid-template-columns: minmax(150px, 1fr) 1.3fr; gap: 10px; }
+    .shipbox .field { margin-bottom: 10px; }
+    .check { display: flex; gap: 8px; align-items: center; font-size: 14px; margin: 2px 0 12px; cursor: pointer; }
+    .check input { width: 16px; height: 16px; accent-color: var(--red); }
+    .shipped { font-size: 14px; line-height: 1.6; }
+    .shipped code { font: 600 15px var(--mono); background: var(--bg); padding: 1px 6px; }
+    .muted { color: var(--mid); font-size: 13px; }
+    .note textarea { min-height: 54px; resize: vertical; font-size: 14px; }
+    .ofoot { display: flex; flex-wrap: wrap; gap: 14px; justify-content: space-between; padding: 10px 20px; border-top: 1px solid var(--line); font-size: 12px; color: var(--mid); }
+    .ofoot a { color: var(--mid); }
+    .ofoot span { word-break: break-all; }
+
+    .toast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); background: var(--dark); color: #fff; padding: 12px 20px; font-size: 14px; z-index: 50; border-left: 3px solid var(--red); max-width: calc(100% - 40px); }
+
+    @media (max-width: 980px) {
+      .kpis { grid-template-columns: repeat(2, 1fr); }
+      .kpi:first-child { grid-column: 1 / -1; }
+      .grid { grid-template-columns: 1fr; }
+      .side { position: static; order: -1; }
+      .obody { grid-template-columns: 1fr; }
+      .obody > div + div { border-left: 0; border-top: 1px solid var(--line); }
+      .top .updated { display: none; }
+    }
+    @media (max-width: 560px) {
+      .top h1 { display: none; }
+      .shipbox .two { grid-template-columns: 1fr; }
+      .ohead .tot { margin-left: 0; width: 100%; }
+    }
+  </style>
+</head>
+<body>
+
+<!-- Accesso -->
+<section class="login" id="login" hidden>
+  <form id="loginForm" autocomplete="on">
+    <img src="assets/logo.png" alt="IkariTokyo">
+    <h2>Dashboard ordini</h2>
+    <label class="field"><span>Password</span>
+      <input type="password" name="password" id="pw" autocomplete="current-password" required>
+    </label>
+    <p class="err" id="loginErr" role="alert"></p>
+    <button class="btn red" type="submit">Entra</button>
+  </form>
+</section>
+
+<!-- Dashboard -->
+<div id="app" hidden>
+  <header class="top">
+    <div class="wrap">
+      <img src="assets/logo-dark.png" alt="IkariTokyo">
+      <h1>Ordini</h1>
+      <div class="sp"></div>
+      <span class="updated" id="updated"></span>
+      <button class="btn small" id="refresh" type="button">Aggiorna</button>
+      <button class="btn small" id="csv" type="button">CSV</button>
+      <button class="btn small" id="logout" type="button">Esci</button>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <p class="banner" id="mailBanner" hidden>Le email automatiche sono spente: manca <code>SMTP_PASS</code> su Vercel. Gli ordini arrivano comunque qui.</p>
+
+    <section class="kpis" aria-label="Riepilogo del periodo">
+      <div class="kpi"><b id="kRev">—</b><span>Incassato nel periodo</span></div>
+      <div class="kpi"><b id="kOrd">—</b><span>Ordini</span></div>
+      <div class="kpi hot"><b id="kTodo">—</b><span>Da spedire (totale)</span></div>
+      <div class="kpi"><b id="kAvg">—</b><span>Scontrino medio</span></div>
+      <div class="kpi"><b id="kPcs">—</b><span>Capi venduti</span></div>
+    </section>
+
+    <div class="bar">
+      <div class="chips" id="period" role="group" aria-label="Periodo">
+        <button type="button" data-v="1">Oggi</button>
+        <button type="button" data-v="7">7 giorni</button>
+        <button type="button" data-v="30">30 giorni</button>
+        <button type="button" data-v="all" aria-pressed="true">Tutto</button>
+      </div>
+      <div class="chips" id="status" role="group" aria-label="Stato">
+        <button type="button" data-v="da-spedire" aria-pressed="true">Da spedire<span class="n" id="nTodo"></span></button>
+        <button type="button" data-v="spedito">Spediti</button>
+        <button type="button" data-v="rimborsato">Rimborsati</button>
+        <button type="button" data-v="tutti">Tutti</button>
+      </div>
+      <input class="search" id="q" type="search" placeholder="Cerca nome, email, numero, articolo…" aria-label="Cerca">
+    </div>
+
+    <div class="grid">
+      <section id="list" aria-live="polite"></section>
+      <aside class="side">
+        <h3>Più venduti</h3>
+        <ol id="top"></ol>
+        <p class="muted" id="topEmpty" hidden>Nessuna vendita nel periodo.</p>
+      </aside>
+    </div>
+  </main>
+</div>
+
+<div class="toast" id="toast" role="status" hidden></div>
+
+<script>
+(() => {
+  const API = '/api/dashboard';
+  const $ = (id) => document.getElementById(id);
+  const state = { orders: [], carriers: {}, mail: true, period: 'all', status: 'da-spedire', q: '' };
+
+  const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const eur = (cents) => new Intl.NumberFormat('it-IT', { style: 'currency', currency: 'EUR' }).format((cents || 0) / 100);
+  const num = (id) => String(id).replace(/^cs_(live|test)_/, '').slice(-8).toUpperCase();
+  const when = (sec) => new Date(sec * 1000).toLocaleString('it-IT', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+  const day = (iso) => iso ? new Date(iso).toLocaleString('it-IT', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }) : '';
+  const COUNTRIES = { IT: 'Italia', FR: 'Francia', DE: 'Germania', ES: 'Spagna', GB: 'Regno Unito', US: 'Stati Uniti', JP: 'Giappone' };
+
+  let toastT;
+  function toast(msg) {
+    const t = $('toast'); t.textContent = msg; t.hidden = false;
+    clearTimeout(toastT); toastT = setTimeout(() => { t.hidden = true; }, 3800);
+  }
+
+  async function api(op, body) {
+    const opts = body === undefined
+      ? { credentials: 'same-origin' }
+      : { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json', 'X-Ikari-Dashboard': '1' }, body: JSON.stringify(body) };
+    const res = await fetch(`${API}?op=${op}`, opts);
+    const data = await res.json().catch(() => ({}));
+    if (res.status === 401 && op !== 'login') { showLogin(); throw new Error('Sessione scaduta'); }
+    if (!res.ok) throw new Error(data.error || 'Errore');
+    return data;
+  }
+
+  /* ── accesso ── */
+  function showLogin() { $('app').hidden = true; $('login').hidden = false; $('pw').focus(); stopPolling(); }
+  function showApp() { $('login').hidden = true; $('app').hidden = false; }
+
+  $('loginForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    $('loginErr').textContent = '';
+    const btn = e.submitter; btn.disabled = true;
+    try {
+      await api('login', { password: $('pw').value });
+      $('pw').value = '';
+      showApp(); await load(); startPolling();
+    } catch (err) { $('loginErr').textContent = err.message; }
+    finally { btn.disabled = false; }
+  });
+  $('logout').addEventListener('click', async () => { await api('logout', {}).catch(() => {}); state.orders = []; showLogin(); });
+
+  /* ── dati ── */
+  async function load(quiet) {
+    const btn = $('refresh'); btn.disabled = true;
+    try {
+      const prev = state.orders.length;
+      const data = await api('orders');
+      state.orders = data.orders.sort((a, b) => b.created - a.created);
+      state.carriers = data.carriers; state.mail = data.mailConfigured;
+      $('mailBanner').hidden = state.mail;
+      $('updated').textContent = 'Aggiornato ' + new Date(data.generatedAt).toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' });
+      if (quiet && state.orders.length > prev && prev > 0) toast(`${state.orders.length - prev} nuovo ordine!`);
+      render();
+    } catch (err) { if (!quiet) toast(err.message); }
+    finally { btn.disabled = false; }
+  }
+  let poll;
+  function startPolling() { stopPolling(); poll = setInterval(() => { if (!document.hidden && !document.querySelector('.order :focus')) load(true); }, 60000); }
+  function stopPolling() { clearInterval(poll); }
+
+  function inPeriod(o) {
+    if (state.period === 'all') return true;
+    const days = Number(state.period);
+    const start = new Date(); start.setHours(0, 0, 0, 0); start.setDate(start.getDate() - (days - 1));
+    return o.created * 1000 >= start.getTime();
+  }
+  function matches(o) {
+    if (!state.q) return true;
+    const hay = [num(o.id), o.customerName, o.customerEmail, o.shipName, o.phone, o.shipment.tracking,
+      o.address && o.address.city, ...o.items.map((i) => i.name)].join(' ').toLowerCase();
+    return state.q.split(/\s+/).every((w) => hay.includes(w));
+  }
+
+  function render() {
+    const period = state.orders.filter(inPeriod);
+    const valid = period.filter((o) => o.status !== 'rimborsato');
+    const revenue = valid.reduce((s, o) => s + o.total - o.refunded, 0);
+    const pieces = valid.reduce((s, o) => s + o.items.reduce((a, i) => a + i.qty, 0), 0);
+    const todoAll = state.orders.filter((o) => o.status === 'da-spedire').length;
+    $('kRev').textContent = eur(revenue);
+    $('kOrd').textContent = valid.length;
+    $('kTodo').textContent = todoAll;
+    $('kAvg').textContent = valid.length ? eur(revenue / valid.length) : '—';
+    $('kPcs').textContent = pieces;
+    $('nTodo').textContent = todoAll || '';
+
+    // più venduti nel periodo
+    const top = new Map();
+    for (const o of valid) for (const i of o.items) top.set(i.name, (top.get(i.name) || 0) + i.qty);
+    const rows = [...top].sort((a, b) => b[1] - a[1]).slice(0, 8);
+    $('top').innerHTML = rows.map(([n, q]) => `<li><span>${esc(n)}</span><b>${q}</b></li>`).join('');
+    $('topEmpty').hidden = rows.length > 0;
+
+    const list = period.filter((o) => (state.status === 'tutti' || o.status === state.status) && matches(o));
+    $('list').innerHTML = list.length ? list.map(card).join('')
+      : `<div class="empty">${state.orders.length ? 'Nessun ordine con questi filtri.' : 'Ancora nessun ordine.'}</div>`;
+  }
+
+  function addressText(o) {
+    const a = o.address; if (!a) return '';
+    return [o.shipName || o.customerName, [a.line1, a.line2].filter(Boolean).join(' '),
+      `${a.postal_code || ''} ${a.city || ''}${a.state ? ' (' + a.state + ')' : ''}`.trim(),
+      COUNTRIES[a.country] || a.country].filter(Boolean).join('\n');
+  }
+
+  function card(o) {
+    const cls = o.status === 'spedito' ? 'done' : o.status === 'rimborsato' ? 'refund' : 'todo';
+    const badge = { 'da-spedire': 'Da spedire', spedito: 'Spedito', rimborsato: 'Rimborsato' }[o.status];
+    const items = o.items.map((i) => `
+      <div class="item">
+        ${i.image ? `<img src="${esc(i.image)}" alt="" loading="lazy">` : ''}
+        <div class="nm">${esc(i.name)}<br>${i.size ? `<span class="size">TAGLIA ${esc(i.size)}</span>` : '<span class="muted">taglia non indicata</span>'}</div>
+        <div class="q">×${i.qty}</div>
+        <div class="am">${eur(i.amountTotal)}</div>
+      </div>`).join('');
+    const s = o.shipment;
+    const carrierOpts = Object.entries(state.carriers).map(([k, v]) => `<option value="${k}"${k === (s.carrier || 'poste') ? ' selected' : ''}>${esc(v)}</option>`).join('');
+
+    let ship = '';
+    if (o.status === 'rimborsato') {
+      ship = `<p class="muted">Rimborsato ${eur(o.refunded)}: niente da spedire.</p>`;
+    } else if (o.status === 'spedito') {
+      ship = `<div class="shipped">
+          Spedito il ${esc(day(s.shippedAt))} con <b>${esc(s.carrierName || '—')}</b><br>
+          ${s.tracking ? `Numero <code>${esc(s.tracking)}</code>${s.trackingUrl ? ` · <a href="${esc(s.trackingUrl)}" target="_blank" rel="noopener">segui il pacco</a>` : ''}<br>` : ''}
+          <span class="muted">${s.emailSentAt ? 'Email al cliente inviata il ' + esc(day(s.emailSentAt)) : 'Email di spedizione non inviata'}</span>
+        </div>
+        <div class="row">
+          ${o.customerEmail && state.mail ? `<button class="btn small ghost" data-act="resend" data-id="${esc(o.id)}" type="button">${s.emailSentAt ? 'Reinvia email' : 'Invia email'}</button>` : ''}
+          <button class="btn small ghost" data-act="unship" data-id="${esc(o.id)}" type="button">Annulla spedito</button>
+        </div>`;
+    } else {
+      ship = `<form class="shipbox" data-ship="${esc(o.id)}">
+          <div class="two">
+            <label class="field"><span>Corriere</span><select name="carrier">${carrierOpts}</select></label>
+            <label class="field"><span>N. spedizione</span><input name="tracking" maxlength="60" autocomplete="off" placeholder="facoltativo"></label>
+          </div>
+          <label class="field"><span>Link tracciamento · facoltativo, per Poste/DHL/UPS si crea da solo</span><input name="trackingUrl" type="url" placeholder="https://…"></label>
+          ${o.customerEmail ? `<label class="check"><input type="checkbox" name="notify" ${state.mail ? 'checked' : 'disabled'}> Invia l'email di spedizione a ${esc(o.customerEmail)}</label>` : ''}
+          <button class="btn red" type="submit">Segna come spedito</button>
+        </form>`;
+    }
+
+    return `<article class="order ${cls}">
+      <header class="ohead">
+        <span class="num">#${num(o.id)}</span>
+        <span class="badge ${cls}">${badge}</span>
+        <span class="date">${when(o.created)}</span>
+        ${o.livemode ? '' : '<span class="badge refund">test</span>'}
+        <span class="tot">${eur(o.total)}</span>
+      </header>
+      <div class="obody">
+        <div>
+          <p class="lbl">Articoli</p>
+          ${items}
+          <div class="sum"><span>${esc(o.shippingLabel || 'Spedizione')}</span><span>${eur(o.shippingCost)}</span></div>
+          ${o.refunded ? `<div class="sum"><span>Rimborsato</span><span>−${eur(o.refunded)}</span></div>` : ''}
+          <p class="lbl">Nota interna</p>
+          <form class="note" data-note="${esc(o.id)}">
+            <label class="field" style="margin:0"><textarea name="note" maxlength="450" placeholder="Es. cliente ha chiesto di cambiare taglia">${esc(s.note)}</textarea></label>
+            <div class="row" style="margin-top:6px"><button class="btn small ghost" type="submit">Salva nota</button></div>
+          </form>
+        </div>
+        <div>
+          <p class="lbl">Cliente</p>
+          <div class="who">${esc(o.customerName || '—')}<br>
+            ${o.customerEmail ? `<a href="mailto:${esc(o.customerEmail)}">${esc(o.customerEmail)}</a>` : '<span class="muted">nessuna email</span>'}
+            ${o.phone ? `<br><a href="tel:${esc(o.phone)}">${esc(o.phone)}</a>` : ''}</div>
+          <p class="lbl">Spedire a</p>
+          <div class="addr">${esc(addressText(o)) || '<span class="muted">nessun indirizzo</span>'}</div>
+          ${o.address ? `<div class="row"><button class="btn small ghost" data-act="copy" data-id="${esc(o.id)}" type="button">Copia indirizzo</button></div>` : ''}
+          <p class="lbl">Spedizione</p>
+          ${ship}
+        </div>
+      </div>
+      <footer class="ofoot">
+        <span>${esc(o.id)}</span>
+        ${o.paymentIntentId ? `<a href="https://dashboard.stripe.com/${o.livemode ? '' : 'test/'}payments/${esc(o.paymentIntentId)}" target="_blank" rel="noopener">Apri in Stripe ↗</a>` : ''}
+      </footer>
+    </article>`;
+  }
+
+  const byId = (id) => state.orders.find((o) => o.id === id);
+  function replace(order) {
+    const i = state.orders.findIndex((o) => o.id === order.id);
+    if (i > -1) state.orders[i] = order;
+    render();
+  }
+
+  /* ── azioni ── */
+  $('list').addEventListener('submit', async (e) => {
+    const f = e.target; e.preventDefault();
+    const btn = f.querySelector('button[type=submit]'); btn.disabled = true;
+    try {
+      if (f.dataset.ship) {
+        const body = { id: f.dataset.ship, carrier: f.carrier.value, tracking: f.tracking.value, trackingUrl: f.trackingUrl.value,
+          notify: Boolean(f.notify && f.notify.checked) };
+        const r = await api('ship', body);
+        replace(r.order);
+        toast(body.notify ? (r.emailSent ? 'Segnato come spedito, email inviata al cliente.' : 'Segnato come spedito, ma l\'email NON è partita.') : 'Segnato come spedito.');
+      } else if (f.dataset.note) {
+        const r = await api('note', { id: f.dataset.note, note: f.note.value });
+        replace(r.order); toast('Nota salvata.');
+      }
+    } catch (err) { toast(err.message); btn.disabled = false; }
+  });
+
+  $('list').addEventListener('click', async (e) => {
+    const b = e.target.closest('button[data-act]'); if (!b) return;
+    const o = byId(b.dataset.id); if (!o) return;
+    if (b.dataset.act === 'copy') {
+      try { await navigator.clipboard.writeText(addressText(o)); toast('Indirizzo copiato.'); } catch { toast('Copia non riuscita.'); }
+      return;
+    }
+    if (b.dataset.act === 'unship' && !confirm(`Riportare l'ordine #${num(o.id)} tra quelli da spedire?`)) return;
+    if (b.dataset.act === 'resend' && !confirm(`Mandare a ${o.customerEmail} l'email di spedizione?`)) return;
+    b.disabled = true;
+    try {
+      if (b.dataset.act === 'unship') {
+        replace((await api('unship', { id: o.id })).order); toast('Ordine riportato tra quelli da spedire.');
+      } else if (b.dataset.act === 'resend') {
+        const s = o.shipment;
+        const r = await api('ship', { id: o.id, carrier: s.carrier || 'altro', tracking: s.tracking, trackingUrl: s.trackingUrl, notify: true });
+        replace(r.order); toast(r.emailSent ? 'Email inviata.' : 'Email NON inviata: controlla i log.');
+      }
+    } catch (err) { toast(err.message); b.disabled = false; }
+  });
+
+  function chips(id, key) {
+    $(id).addEventListener('click', (e) => {
+      const b = e.target.closest('button'); if (!b) return;
+      for (const x of $(id).children) x.setAttribute('aria-pressed', String(x === b));
+      state[key] = b.dataset.v; render();
+    });
+  }
+  chips('period', 'period'); chips('status', 'status');
+  $('q').addEventListener('input', (e) => { state.q = e.target.value.trim().toLowerCase(); render(); });
+  $('refresh').addEventListener('click', () => load());
+
+  $('csv').addEventListener('click', () => {
+    const rows = [['Numero', 'Data', 'Stato', 'Cliente', 'Email', 'Telefono', 'Indirizzo', 'Articoli', 'Spedizione', 'Totale', 'Rimborsato', 'Corriere', 'Tracking', 'Nota']];
+    for (const o of state.orders.filter(inPeriod)) {
+      rows.push([num(o.id), new Date(o.created * 1000).toISOString(), o.status, o.customerName, o.customerEmail, o.phone,
+        addressText(o).replace(/\n/g, ', '), o.items.map((i) => `${i.qty}x ${i.name}${i.size ? ' (' + i.size + ')' : ''}`).join(' | '),
+        (o.shippingCost / 100).toFixed(2), (o.total / 100).toFixed(2), (o.refunded / 100).toFixed(2),
+        o.shipment.carrierName, o.shipment.tracking, o.shipment.note]);
+    }
+    const csv = rows.map((r) => r.map((v) => {
+      let s = String(v == null ? '' : v);
+      if (/^[=+\-@]/.test(s)) s = "'" + s; // niente formule quando lo apre Excel
+      return '"' + s.replace(/"/g, '""') + '"';
+    }).join(';')).join('\r\n');
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob(['﻿' + csv], { type: 'text/csv;charset=utf-8' }));
+    a.download = `ordini-ikaritokyo-${new Date().toISOString().slice(0, 10)}.csv`;
+    a.click(); URL.revokeObjectURL(a.href);
+  });
+
+  /* ── avvio ── */
+  fetch(`${API}?op=session`, { credentials: 'same-origin' }).then(async (r) => {
+    if (r.ok) { showApp(); await load(); startPolling(); }
+    else if (r.status === 503) { showLogin(); $('loginErr').textContent = (await r.json().catch(() => ({}))).error || 'Dashboard non configurata.'; }
+    else showLogin();
+  }).catch(() => { showLogin(); $('loginErr').textContent = 'Connessione non riuscita.'; });
+})();
+</script>
+</body>
+</html>

@@ -31,6 +31,13 @@
     {
       "source": "/api/(create-checkout-session|stripe-webhook)",
       "headers": [{ "key": "X-Robots-Tag", "value": "noindex, nofollow" }]
+    },
+    {
+      "source": "/(dashboard|dashboard.html|api/dashboard)",
+      "headers": [
+        { "key": "X-Robots-Tag", "value": "noindex, nofollow" },
+        { "key": "Cache-Control", "value": "no-store" }
+      ]
     }
   ]
 }
