@@ -13,15 +13,10 @@
  *   POST ?op=refund-email { id }  → email di rimborso (ordine rimborsato)
  *   POST ?op=test-emails { to }  → tutte le email con un ordine d'esempio
  *
- *   Analytics (come nel gestionale Kaioken, senza la cucina), dietro un
- *   secondo lucchetto: il codice DASHBOARD_ANALYTICS_CODE.
+ *   Analytics (come nel gestionale Kaioken, senza la cucina): basta l'accesso.
  *   GET  ?op=analytics&vista=panoramica|incassi|clienti|prodotti|report
  *                      [&period=today|week|month|all] [&r=7|14|30|90]
  *                      [&dal&al&cdal&cal=AAAA-MM-GG]
- *                      → 423 { lock: 'locked' | 'unconfigured' } finché è chiusa
- *   POST ?op=analytics-unlock { code }
- *   POST ?op=analytics-keepalive    → rinnova il permesso mentre la pagina è aperta
- *   POST ?op=analytics-lock         → richiude subito
  *   POST ?op=analytics-goal { obiettivo }  → obiettivo mensile degli incassi
  *
  * Accesso con email e password. Gli account stanno in DASHBOARD_USERS su
@@ -293,46 +288,7 @@ async function note(body) {
   return { order: await reload(body.id) };
 }
 
-/* ── Analytics: il secondo lucchetto ──────────────────────────── */
-/*
- * Oltre al login serve un codice (DASHBOARD_ANALYTICS_CODE). Difende da chi
- * passa davanti a un computer rimasto aperto. Il permesso dura due minuti e
- * lo rinnova la pagina finché è aperta e visibile: chiusa o lasciata in
- * un'altra scheda, scade da sé e rientrando il codice si richiede.
- * Nel cookie non c'è il codice ma una firma legata a codice, account e
- * scadenza: cambiando il codice su Vercel i permessi aperti decadono.
- * Senza codice configurato la sezione resta chiusa.
- */
-const ANALYTICS_COOKIE = 'ikari_analytics';
-const ANALYTICS_MAX_AGE = 120;
-
-function analyticsCode() {
-  const code = String(process.env.DASHBOARD_ANALYTICS_CODE || '').trim().replace(/^["']|["']$/g, '');
-  return code || null;
-}
-function analyticsMac(user, exp) {
-  return crypto.createHmac('sha256', secret()).update(`ikari-analytics-v1|${analyticsCode()}|${user}|${exp}`).digest('base64url');
-}
-function analyticsLock(req, user) {
-  if (!analyticsCode()) return 'unconfigured';
-  const [exp, mac] = readCookie(req, ANALYTICS_COOKIE).split('.');
-  if (!exp || !mac || !/^\d+$/.test(exp) || Number(exp) < Date.now()) return 'locked';
-  const a = Buffer.from(mac);
-  const b = Buffer.from(analyticsMac(user, exp));
-  return a.length === b.length && crypto.timingSafeEqual(a, b) ? 'unlocked' : 'locked';
-}
-function setAnalyticsCookie(res, user) {
-  const exp = Date.now() + ANALYTICS_MAX_AGE * 1000;
-  const value = user ? `${exp}.${analyticsMac(user, exp)}` : '';
-  res.setHeader('Set-Cookie',
-    `${ANALYTICS_COOKIE}=${value}; Path=/api/dashboard; Max-Age=${user ? ANALYTICS_MAX_AGE : 0}; HttpOnly; Secure; SameSite=Strict`);
-}
-/* Confronto a tempo costante, sulle impronte: la durata non dice quante cifre erano giuste. */
-function sameSecret(a, b) {
-  const h = (s) => crypto.createHash('sha256').update(String(s)).digest();
-  return crypto.timingSafeEqual(h(a), h(b));
-}
-
+/* ── Analytics ────────────────────────────────────────────────── */
 /* Obiettivo mensile: senza database sta nei metadati di un prodotto Stripe
  * archiviato, che non compare mai in vendita. */
 const SETTINGS_PRODUCT = 'ikari_dashboard_settings';
@@ -418,11 +374,7 @@ module.exports = async (req, res) => {
       return res.status(200).json({ ok: true, email: user });
     }
     if (req.method === 'POST' && op === 'logout') {
-      // Esce dalla dashboard e richiude anche gli Analytics.
-      res.setHeader('Set-Cookie', [
-        `${COOKIE}=; Path=/api/dashboard; Max-Age=0; HttpOnly; Secure; SameSite=Strict`,
-        `${ANALYTICS_COOKIE}=; Path=/api/dashboard; Max-Age=0; HttpOnly; Secure; SameSite=Strict`,
-      ]);
+      setCookie(res, '', 0);
       return res.status(200).json({ ok: true });
     }
 
@@ -442,32 +394,6 @@ module.exports = async (req, res) => {
     }
 
     if (op.startsWith('analytics')) {
-      // Prima il lucchetto, poi Stripe: a sezione chiusa nella risposta non c'è nessun numero.
-      if (req.method === 'POST' && op === 'analytics-unlock') {
-        const code = analyticsCode();
-        if (!code) return res.status(423).json({ lock: 'unconfigured', error: 'Codice non configurato: aggiungi DASHBOARD_ANALYTICS_CODE su Vercel.' });
-        if (troppiTentativi('codice:' + user, 10)) return res.status(429).json({ error: 'Troppi tentativi: riprova fra qualche minuto.' });
-        const entered = req.body && typeof req.body.code === 'string' ? req.body.code.trim().slice(0, 64) : '';
-        if (!sameSecret(entered, code)) {
-          // Mezzo secondo a ogni errore: chi sbaglia davvero non se ne accorge, chi prova a caso sì.
-          await new Promise((r) => setTimeout(r, 600));
-          // 422, non 401: il 401 vuol dire "sessione scaduta" e riporterebbe al login.
-          return res.status(422).json({ error: 'Codice errato.' });
-        }
-        console.log('[dashboard] analytics aperti da', user);
-        setAnalyticsCookie(res, user);
-        return res.status(200).json({ ok: true });
-      }
-      if (req.method === 'POST' && op === 'analytics-lock') {
-        setAnalyticsCookie(res, null);
-        return res.status(200).json({ ok: true });
-      }
-      const lock = analyticsLock(req, user);
-      if (lock !== 'unlocked') return res.status(423).json({ lock });
-      if (req.method === 'POST' && op === 'analytics-keepalive') {
-        setAnalyticsCookie(res, user);
-        return res.status(200).json({ ok: true });
-      }
       if (req.method === 'POST' && op === 'analytics-goal') {
         const grezzo = String((req.body && req.body.obiettivo) ?? '').trim().replace(/\./g, '').replace(',', '.');
         if (grezzo === '') {

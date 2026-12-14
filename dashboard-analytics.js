@@ -2,8 +2,7 @@
  * Analytics della dashboard IkariTokyo: le viste del gestionale Kaioken
  * (Panoramica, Incassi, Clienti, Prodotti, Report) senza la cucina.
  * I numeri arrivano già calcolati da /api/dashboard?op=analytics; qui si
- * disegnano. Dietro c'è il codice di sicurezza (DASHBOARD_ANALYTICS_CODE):
- * finché la sezione è chiusa il server non manda nessun numero.
+ * disegnano. Basta l'accesso alla dashboard.
  *
  * Nessuna libreria di grafici: SVG a mano. GSAP (già usato dal sito) dà le
  * animazioni; se manca, o se si è chiesto meno movimento, tutto compare fermo.
@@ -50,7 +49,7 @@
   const ridotto = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
   /* ── stato ── */
-  const S = { vista: 'panoramica', q: {}, dati: null, token: 0, keep: null, attivo: false, pillPrima: {}, scelto: null, cerca: '' };
+  const S = { vista: 'panoramica', q: {}, dati: null, token: 0, attivo: false, pillPrima: {}, scelto: null, cerca: '' };
   const root = () => document.getElementById('analytics');
 
   async function call(op, body, query) {
@@ -92,7 +91,6 @@
   }
   function hide() {
     S.attivo = false;
-    stopKeep();
   }
 
   async function carica() {
@@ -107,69 +105,13 @@
     let r;
     try { r = await call('analytics', undefined, q.toString()); } catch (err) { if (t === S.token) errore(err.message); return; }
     if (t !== S.token || !S.attivo) return;
-    if (r.status === 423) { stopKeep(); return lucchetto(r.data.lock); }
     if (!r.ok) return errore(r.data.error || 'Errore');
     S.dati = r.data.dati;
     disegna();
-    startKeep();
   }
 
   function errore(msg) {
     root().innerHTML = `<div class="wrap"><div class="kx-loading">${esc(msg)} · <button class="kx-btn" type="button" data-kx="riprova">Riprova</button></div></div>`;
-  }
-
-  /* Il permesso del codice dura 2 minuti: lo rinnova la pagina finché è aperta e visibile. */
-  function startKeep() {
-    stopKeep();
-    S.keep = setInterval(tocca, 60_000);
-    document.addEventListener('visibilitychange', tocca);
-  }
-  function stopKeep() {
-    clearInterval(S.keep); S.keep = null;
-    document.removeEventListener('visibilitychange', tocca);
-  }
-  async function tocca() {
-    if (!S.attivo || document.visibilityState !== 'visible') return;
-    try {
-      const r = await call('analytics-keepalive', {});
-      if (r.status === 423) { stopKeep(); lucchetto(r.data.lock); }
-    } catch { /* la prossima volta */ }
-  }
-
-  /* ── lucchetto ── */
-  const ICONA_LUCCHETTO = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="16" r="1"/><rect x="3" y="10" width="18" height="12" rx="2"/><path d="M7 10V7a5 5 0 0 1 10 0v3"/></svg>';
-  function lucchetto(stato) {
-    S.dati = null;
-    if (stato === 'unconfigured') {
-      root().innerHTML = `<div class="kx-lock"><div class="kx-card">
-        <span class="ico">${ICONA_LUCCHETTO}</span><h1>ANALYTICS</h1>
-        <p class="kx-sub" style="margin-top:14px;line-height:1.6">Il codice di sicurezza non è configurato, quindi la sezione resta chiusa.
-        Aggiungi la variabile d'ambiente <code>DASHBOARD_ANALYTICS_CODE</code> su Vercel e ridistribuisci il sito.</p></div></div>`;
-      return;
-    }
-    root().innerHTML = `<div class="kx-lock"><form class="kx-card" id="kxCodeForm" autocomplete="off">
-        <span class="ico">${ICONA_LUCCHETTO}</span><h1>ANALYTICS</h1>
-        <p class="kx-sub" style="margin-top:12px">Sezione protetta: inserisci il codice di sicurezza.</p>
-        <input name="code" type="password" inputmode="numeric" maxlength="12" required placeholder="••••••" aria-label="Codice di sicurezza">
-        <p class="alert" id="kxCodeErr" role="alert" hidden></p>
-        <button class="kx-btn red" type="submit">Sblocca</button>
-        <p class="kx-note" style="margin-top:14px">Viene richiesto ogni volta che rientri nella sezione.</p>
-      </form></div>`;
-    const f = document.getElementById('kxCodeForm');
-    f.code.focus();
-    if (G()) G().fromTo(f, { y: 30, rotationX: 14, opacity: 0, transformPerspective: 900 }, { y: 0, rotationX: 0, opacity: 1, duration: 0.8, ease: 'power3.out', clearProps: 'all' });
-    f.addEventListener('submit', async (e) => {
-      e.preventDefault();
-      const b = f.querySelector('button'); b.disabled = true; b.textContent = 'Verifica…';
-      const err = document.getElementById('kxCodeErr'); err.hidden = true;
-      try {
-        const r = await call('analytics-unlock', { code: f.code.value });
-        if (r.ok) { root().innerHTML = ''; return carica(); }
-        err.textContent = r.data.error || 'Codice errato.'; err.hidden = false;
-        f.code.value = ''; f.code.focus();
-      } catch (ex) { err.textContent = ex.message; err.hidden = false; }
-      b.disabled = false; b.textContent = 'Sblocca';
-    });
   }
 
   /* ── grafici: montati dopo l'HTML, ridisegnati quando cambia la larghezza ── */
@@ -735,7 +677,7 @@
         <span class="kx-caps">Periodo: ${esc(PERIODI.find(([k]) => k === periodo())[1])}</span></div>`;
     } else filtro = '<div style="height:22px"></div>';
     return `<div class="kx-head"><div><h1 class="kx-h1">Analytics</h1><p class="kx-sub">Lo shop IkariTokyo in numeri: incassi, clienti, prodotti.</p></div>
-        <button class="kx-btn lock" type="button" data-kx="blocca" title="Richiudi la sezione: per rientrare servirà di nuovo il codice">${ICONA_LUCCHETTO}Blocca</button></div>
+</div>
       <nav class="kx-tabs glass" aria-label="Viste degli Analytics" data-pill="vista"><span class="kx-pill" aria-hidden="true"></span>${tabs}</nav>
       ${filtro}`;
   }
@@ -1025,12 +967,6 @@
     }
     const azione = b.dataset.kx;
     if (azione === 'riprova') return carica();
-    if (azione === 'blocca') {
-      b.disabled = true;
-      await call('analytics-lock', {}).catch(() => {});
-      stopKeep();
-      return lucchetto('locked');
-    }
     if (azione === 'csv' && S.dati) return esportaCsv(S.dati);
     if (azione === 'obiettivo') {
       const f = document.getElementById('kxGoal');
@@ -1076,7 +1012,6 @@
       const b = f.querySelector('button[type=submit]'); b.disabled = true; err.hidden = true;
       try {
         const r = await call('analytics-goal', { obiettivo: f.obiettivo.value });
-        if (r.status === 423) return lucchetto(r.data.lock);
         if (!r.ok) { err.textContent = r.data.error || 'Errore'; err.hidden = false; b.disabled = false; return; }
         await carica();
       } catch (ex) { err.textContent = ex.message; err.hidden = false; b.disabled = false; }
