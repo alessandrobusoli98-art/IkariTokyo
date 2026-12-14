@@ -28,6 +28,8 @@
     .top h1 { font: 700 13px/1 var(--sans); letter-spacing: .22em; text-transform: uppercase; margin: 0; color: rgba(255,255,255,.7); }
     .top .sp { flex: 1; }
     .top .updated { font-size: 12px; color: rgba(255,255,255,.5); }
+    .top .who { font-size: 12px; color: rgba(255,255,255,.75); max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .top .who:empty { display: none; }
     .btn { display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--dark); background: var(--dark); color: #fff; padding: 9px 16px; font-size: 13px; letter-spacing: .04em; text-transform: uppercase; cursor: pointer; text-decoration: none; }
     .btn:hover { background: var(--red); border-color: var(--red); }
     .btn:disabled { opacity: .5; cursor: wait; }
@@ -132,7 +134,7 @@
       .side { position: static; order: -1; }
       .obody { grid-template-columns: 1fr; }
       .obody > div + div { border-left: 0; border-top: 1px solid var(--line); }
-      .top .updated, #testMail { display: none; }
+      .top .updated, .top .who, #testMail { display: none; }
     }
     @media (max-width: 560px) {
       .top h1 { display: none; }
@@ -148,6 +150,9 @@
   <form id="loginForm" autocomplete="on">
     <img src="assets/logo.png" alt="IkariTokyo">
     <h2>Dashboard ordini</h2>
+    <label class="field"><span>Email</span>
+      <input type="email" name="email" id="em" autocomplete="username" inputmode="email" autocapitalize="none" spellcheck="false" required>
+    </label>
     <label class="field"><span>Password</span>
       <input type="password" name="password" id="pw" autocomplete="current-password" required>
     </label>
@@ -164,6 +169,7 @@
       <h1>Ordini</h1>
       <div class="sp"></div>
       <span class="updated" id="updated"></span>
+      <span class="who" id="who"></span>
       <button class="btn small" id="refresh" type="button">Aggiorna</button>
       <button class="btn small" id="csv" type="button">CSV</button>
       <button class="btn small" id="testMail" type="button">Email di prova</button>
@@ -242,7 +248,8 @@
   }
 
   /* ── accesso ── */
-  function showLogin() { $('app').hidden = true; $('login').hidden = false; $('pw').focus(); stopPolling(); }
+  function showLogin() { $('app').hidden = true; $('login').hidden = false; ($('em').value ? $('pw') : $('em')).focus(); stopPolling(); }
+  function setUser(email) { $('who').textContent = email || ''; $('who').title = email ? 'Accesso come ' + email : ''; }
   function showApp() { $('login').hidden = true; $('app').hidden = false; }
 
   $('loginForm').addEventListener('submit', async (e) => {
@@ -250,8 +257,9 @@
     $('loginErr').textContent = '';
     const btn = e.submitter; btn.disabled = true;
     try {
-      await api('login', { password: $('pw').value });
+      const r = await api('login', { email: $('em').value.trim(), password: $('pw').value });
       $('pw').value = '';
+      setUser(r.email);
       showApp(); await load(); startPolling();
     } catch (err) { $('loginErr').textContent = err.message; }
     finally { btn.disabled = false; }
@@ -340,7 +348,7 @@
       ship = `<p class="muted">Rimborsato ${eur(o.refunded)}: niente da spedire.</p>`;
     } else if (o.status === 'spedito') {
       ship = `<div class="shipped">
-          Spedito il ${esc(day(s.shippedAt))} con <b>${esc(s.carrierName || '—')}</b><br>
+          Spedito il ${esc(day(s.shippedAt))} con <b>${esc(s.carrierName || '—')}</b>${s.shippedBy ? ` <span class="muted">· da ${esc(s.shippedBy)}</span>` : ''}<br>
           ${s.tracking ? `Numero <code>${esc(s.tracking)}</code>${s.trackingUrl ? ` · <a href="${esc(s.trackingUrl)}" target="_blank" rel="noopener">segui il pacco</a>` : ''}<br>` : ''}
           <span class="muted">${s.emailSentAt ? 'Email al cliente inviata il ' + esc(day(s.emailSentAt)) : 'Email di spedizione non inviata'}</span>
         </div>
@@ -486,7 +494,7 @@
 
   /* ── avvio ── */
   fetch(`${API}?op=session`, { credentials: 'same-origin' }).then(async (r) => {
-    if (r.ok) { showApp(); await load(); startPolling(); }
+    if (r.ok) { setUser((await r.json().catch(() => ({}))).email); showApp(); await load(); startPolling(); }
     else if (r.status === 503) { showLogin(); $('loginErr').textContent = (await r.json().catch(() => ({}))).error || 'Dashboard non configurata.'; }
     else showLogin();
   }).catch(() => { showLogin(); $('loginErr').textContent = 'Connessione non riuscita.'; });
