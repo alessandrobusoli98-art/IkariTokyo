@@ -1,11 +1,15 @@
 /*
  * Email del negozio: conferma d'ordine al cliente, avviso al negozio e
- * avviso di spedizione. Partono via SMTP dalla casella IONOS info@ikaritokyo.it.
+ * avviso di spedizione, tutte da info@ikaritokyo.it.
+ *
+ * Canale principale: Resend (RESEND_API_KEY, chiave «solo invio»). Se Resend
+ * manca o rifiuta il messaggio (per esempio dominio non ancora verificato),
+ * la stessa mail riparte via SMTP dalla casella IONOS (SMTP_PASS).
  *
  * Regola di fondo: una mail che non parte non deve mai far fallire un ordine
  * o un'operazione della dashboard. Ogni errore finisce nei log e basta.
  *
- * Senza SMTP_PASS il sito funziona uguale, solo muto.
+ * Senza nessuno dei due canali il sito funziona uguale, solo muto.
  *
  * I file in api/ che iniziano con "_" non diventano funzioni su Vercel.
  */
@@ -42,13 +46,15 @@ function itemLabel(item) {
   return item.size ? `${item.name} · Taglia ${item.size}` : item.name;
 }
 
+const resendKey = () => String(process.env.RESEND_API_KEY || '').trim();
+
 function isMailConfigured() {
-  return Boolean(process.env.SMTP_PASS);
+  return Boolean(resendKey() || process.env.SMTP_PASS);
 }
 
 let transporter = null;
 function getTransporter() {
-  if (!isMailConfigured()) return null;
+  if (!process.env.SMTP_PASS) return null;
   if (transporter) return transporter;
   let nodemailer;
   try {
@@ -66,21 +72,49 @@ function getTransporter() {
   return transporter;
 }
 
-/** Torna true solo se il server di posta ha preso in carico il messaggio. */
-async function sendMail({ to, subject, html, text }) {
-  const t = getTransporter();
-  if (!t) {
-    console.log('[email] SMTP_PASS non impostata, nessuna email:', subject);
-    return false;
+/* Invio con l'API di Resend. Torna true se Resend ha accettato il messaggio. */
+async function sendViaResend({ to, subject, html, text }) {
+  const key = resendKey();
+  if (!key) return false;
+  try {
+    const res = await fetch('https://api.resend.com/emails', {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ from: MAIL_FROM, to: [to], reply_to: OWNER_TO, subject, html, text }),
+      signal: AbortSignal.timeout(10000),
+    });
+    if (res.ok) return true;
+    const body = await res.json().catch(() => ({}));
+    console.error('[email] Resend ha rifiutato:', subject, res.status, body.message || '');
+  } catch (err) {
+    console.error('[email] Resend non raggiungibile:', subject, err.message);
   }
-  if (!to || !String(to).includes('@')) return false;
+  return false;
+}
+
+async function sendViaSmtp({ to, subject, html, text }) {
+  const t = getTransporter();
+  if (!t) return false;
   try {
     await t.sendMail({ from: MAIL_FROM, to, replyTo: OWNER_TO, subject, html, text });
     return true;
   } catch (err) {
-    console.error('[email] Invio fallito:', subject, err.message);
+    console.error('[email] SMTP, invio fallito:', subject, err.message);
     return false;
   }
+}
+
+/** Torna true solo se Resend o il server IONOS ha preso in carico il messaggio. */
+async function sendMail(msg) {
+  if (!isMailConfigured()) {
+    console.log('[email] Nessun canale configurato (RESEND_API_KEY / SMTP_PASS), nessuna email:', msg.subject);
+    return false;
+  }
+  if (!msg.to || !String(msg.to).includes('@')) return false;
+  if (await sendViaResend(msg)) return true;
+  if (!process.env.SMTP_PASS) return false;
+  if (resendKey()) console.log('[email] Ripiego su SMTP IONOS:', msg.subject);
+  return sendViaSmtp(msg);
 }
 
 /* Wrapper comune (logo + card bianca + footer), robusto sui client di posta. */

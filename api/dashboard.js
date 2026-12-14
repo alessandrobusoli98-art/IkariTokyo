@@ -221,7 +221,7 @@ module.exports = async (req, res) => {
       if (to.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(to)) {
         return res.status(400).json({ error: 'Indirizzo email non valido' });
       }
-      if (!isMailConfigured()) return res.status(503).json({ error: 'Email spente: manca SMTP_PASS su Vercel.' });
+      if (!isMailConfigured()) return res.status(503).json({ error: 'Email spente: mancano RESEND_API_KEY e SMTP_PASS su Vercel.' });
       return res.status(200).json(await sendTestEmails(to));
     }
 
