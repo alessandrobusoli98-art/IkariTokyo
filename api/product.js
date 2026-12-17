@@ -33,11 +33,25 @@ function clip(s, n) {
   return s.slice(0, n - 1).replace(/\s+\S*$/, '') + '…';
 }
 
+// Meta description di prodotto (120–155 caratteri): nome, tipo, serie, prezzo e
+// taglie presi dal catalogo, così resta corretta se cambiano. Se una combinazione
+// supera i 155 caratteri si toglie la frase sulla spedizione.
+function metaDescription(p) {
+  const hoodie = p.cat === 'hoodie';
+  const type = hoodie ? 'felpa con cappuccio' : 't-shirt';
+  const series = p.series && p.series !== p.name ? ` ${p.series}` : '';
+  const art = hoodie ? "grafica originale ispirata all'anime" : 'grafica anime originale in 100% cotone';
+  const sizes = p.sizes && p.sizes.length ? `, taglie ${p.sizes[0]}–${p.sizes[p.sizes.length - 1]}` : '';
+  const head = `${p.name}: ${type}${series} IkariTokyo, ${art}${sizes}, ${p.price} €.`;
+  const full = `${head} Spedizione in Italia ed Europa.`;
+  return full.length <= 155 ? full : clip(head, 155);
+}
+
 function headForProduct(p) {
   const typeLabel = p.cat === 'hoodie' ? 'Felpa' : 'T-Shirt';
   const seriesPart = p.series && p.series !== p.name ? ` ${p.series}` : '';
   const title = `${p.name} ${typeLabel}${seriesPart} | IkariTokyo`;
-  const desc = clip(p.desc, 155);
+  const desc = metaDescription(p);
   const url = `${SITE}/product?id=${p.id}`;
   const image = p.imgW || p.imgB;
   const ld = {
@@ -94,7 +108,7 @@ function headForProduct(p) {
 function headForCatalog() {
   const title = 'Shop — T-Shirt e Felpe Anime Premium | IkariTokyo';
   const desc =
-    "La collezione IkariTokyo: t-shirt e felpe streetwear ispirate all'anime e alla cultura pop giapponese. Grafiche originali in edizione limitata. Spedizione in Italia ed Europa.";
+    "Collezione IkariTokyo: t-shirt e felpe streetwear con grafiche originali ispirate all'anime e alla cultura pop giapponese. Spedizione in Italia ed Europa.";
   const url = `${SITE}/product`;
   return [
     `<title>${esc(title)}</title>`,
