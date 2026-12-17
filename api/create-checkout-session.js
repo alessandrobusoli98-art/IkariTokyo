@@ -5,18 +5,8 @@ const catalog = require('./products.data.js');
  * Prezzi, nomi e immagini si prendono dal catalogo del server, mai dal
  * carrello del browser: prima l'importo arrivava dal localStorage e chiunque
  * poteva pagare una felpa un centesimo cambiando un numero.
- *
- * ts-34 (Zoro — Wanted) è in vendita dalla home (script.js) ma non compare in
- * products.data.js, che alimenta le pagine prodotto: lo si aggiunge qui con
- * gli stessi dati della home, così resta acquistabile.
  */
-const P = 'https://res.cloudinary.com/do2eltwlu/image/upload/f_auto,q_90/assets/images/products/';
-const EXTRA = [
-  { id: 'ts-34', name: 'Zoro — Wanted', series: 'One Piece', cat: 'tshirt', price: 35,
-    imgB: P + 'ts-zoroblack-B.png', imgW: null, imgLife: P + 'ts-zoroblack-life.png',
-    sizes: ['XS', 'S', 'M', 'L', 'XL', 'XXL'] },
-];
-const BY_ID = new Map([...catalog, ...EXTRA].map((p) => [p.id, p]));
+const BY_ID = new Map(catalog.map((p) => [p.id, p]));
 
 const SITE = 'https://www.ikaritokyo.it';
 const MAX_RIGHE = 30;
