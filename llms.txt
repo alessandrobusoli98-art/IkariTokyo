@@ -1,16 +1,16 @@
 # IkariTokyo — Abbigliamento Anime Streetwear
 
 > Brand italiano di streetwear ispirato all'anime e alla cultura pop giapponese.
-> 71 grafiche originali su t-shirt e felpe, spedizione in Italia e in Europa.
+> 72 grafiche originali su t-shirt e felpe, spedizione in Italia e in Europa.
 
 ## Dati essenziali
 
 - **Nome**: IkariTokyo
 - **Tipo**: negozio online di abbigliamento streetwear a tema anime
 - **Sito ufficiale**: https://www.ikaritokyo.it
-- **Catalogo**: 71 capi — 49 t-shirt e 22 felpe con cappuccio
+- **Catalogo**: 72 capi — 50 t-shirt e 22 felpe con cappuccio
 - **Prezzi**: t-shirt 35 €, felpe 65 €
-- **Taglie**: dalla XS alla XXL, vestibilità unisex
+- **Taglie**: t-shirt dalla XS alla XXL, felpe dalla S alla XXL, vestibilità unisex
 - **Spedizioni**: Italia ed Europa
 - **Pagamenti**: carte di credito e debito tramite Stripe
 - **Valuta**: euro

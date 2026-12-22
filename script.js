@@ -183,6 +183,12 @@ const galleryImages = [
   P+'hd-mikey-W.png',
 ];
 
+/* Testo alternativo per le immagini riempite da script (modal e lightbox) */
+function productAlt(p) {
+  const type = p.cat === 'hoodie' ? 'felpa' : 't-shirt';
+  return `${p.name} — ${type} ${p.series} — IkariTokyo`;
+}
+
 /* Lightbox images (lifestyle shots — hoodie + t-shirt) */
 const lightboxImages = [
   P+'hd-sololeveling-W.png',
@@ -693,7 +699,10 @@ function closeLightbox() {
 }
 
 function updateLightboxImg() {
-  lightboxImg.src = imgSrc(lightboxImages[lightboxIdx]);
+  const src = lightboxImages[lightboxIdx];
+  const shown = products.find(p => p.imgW === src || p.imgB === src);
+  lightboxImg.src = imgSrc(src);
+  lightboxImg.alt = shown ? productAlt(shown) : 'IkariTokyo';
   lightboxCounter.textContent = `${lightboxIdx + 1} / ${lightboxImages.length}`;
 }
 
@@ -728,7 +737,7 @@ function openModal(product) {
   modalName.textContent   = product.name.toUpperCase();
   modalSeries.textContent = product.series;
   modalImg.src            = imgSrc(product.imgB);
-  modalImg.alt            = product.name;
+  modalImg.alt            = productAlt(product);
   modalPrice.textContent  = `€${product.price.toLocaleString()}`;
 
   // Color toggle
