@@ -14,6 +14,8 @@
  *   POST ?op=test-emails { to, solo? }  → tutte le email con un ordine d'esempio
  *                        (solo: 'fornitore' → solo quella al fornitore)
  *   POST ?op=supplier-email { id }  → (ri)manda al fornitore SKU, mockup e grafiche
+ *   POST ?op=catalog-email { conferma: 'invia', to? } → catalogo completo al fornitore
+ *        (file SKU + tutte le grafiche, in più email); to: altro destinatario
  *   POST ?op=sendcloud-send { id }    → manda (o aggiorna) l'ordine in Sendcloud
  *   POST ?op=sendcloud-refresh { id } → rilegge da Sendcloud lo stato del pacco
  *        (di solito non serve: lo aggiorna da solo /api/corriere-webhook)
@@ -455,6 +457,22 @@ module.exports = async (req, res) => {
         return res.status(200).json({ dati: await analytics(req.query || {}), generatedAt: new Date().toISOString() });
       }
       return res.status(404).json({ error: 'Operazione sconosciuta' });
+    }
+
+    if (req.method === 'POST' && op === 'catalog-email') {
+      // Invio una tantum e pesante (~85 MB in più email): parte solo con conferma esplicita.
+      const body = req.body && typeof req.body === 'object' ? req.body : {};
+      if (body.conferma !== 'invia') return res.status(400).json({ error: "Manca { conferma: 'invia' }" });
+      const to = typeof body.to === 'string' && body.to.trim() ? body.to.trim() : fornitore.supplierTo();
+      if (!to || to.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(to)) {
+        return res.status(400).json({ error: 'Destinatario non valido' });
+      }
+      if (!isMailConfigured()) return res.status(503).json({ error: 'Email spente: mancano RESEND_API_KEY e SMTP_PASS su Vercel.' });
+      const msgs = await fornitore.messaggiCatalogo(to);
+      const esiti = [];
+      for (const m of msgs) esiti.push({ subject: m.subject, allegati: m.attachments.length, inviata: Boolean(await sendMail(m)) });
+      console.log('[dashboard] catalogo al fornitore', to, esiti.filter((e) => e.inviata).length + '/' + esiti.length);
+      return res.status(200).json({ to, inviate: esiti.filter((e) => e.inviata).length, totale: esiti.length, esiti });
     }
 
     if (req.method === 'POST' && op === 'test-emails') {

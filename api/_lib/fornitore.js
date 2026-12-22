@@ -17,7 +17,7 @@ const { BY_ID, skuOf, productIdOf } = require('./sku.js');
 const { sendMail, orderNumber, emailShell, esc, BRAND, addressLines, label, OWNER_TO } = require('./email.js');
 
 const DIR = path.join(__dirname, '..', '_grafiche');
-const MAX_BYTES = 22 * 1024 * 1024; // allegati per email, prima della codifica base64 (Resend accetta 40 MB, Gmail 25)
+const MAX_BYTES = 17 * 1024 * 1024; // allegati per email, prima della codifica base64 (+37%): ~23 MB codificati, sotto i 25 MB di Gmail/Google Workspace, che usa Unique Wear
 
 const supplierTo = () => {
   const v = String(process.env.SUPPLIER_EMAIL || 'ordini@uniquewear.eu').trim();
@@ -142,7 +142,7 @@ async function messaggiFornitore(order, to) {
     ${label('Capi')}
     <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-top:1px solid ${BRAND.line}">${capi}</table>
     ${label('Spedire a')}
-    <p style="font-size:15px;line-height:1.6;margin:0">${indirizzo || '—'}${order.phone ? `<br>Tel. ${esc(order.phone)}` : ''}</p>
+    <p style="font-size:15px;line-height:1.6;margin:0">${indirizzo || '—'}${order.phone ? `<br>Tel. ${esc(order.phone)}` : ''}${order.customerEmail ? `<br>Email: <a href="mailto:${esc(order.customerEmail)}" style="color:${BRAND.dark}">${esc(order.customerEmail)}</a>` : ''}</p>
     ${label('Spedizione')}
     <p style="font-size:15px;line-height:1.6;margin:0">${express ? `<b style="color:${BRAND.red}">EXPRESS</b> <span style="color:${BRAND.mid}">(${esc(order.shippingLabel)})</span>` : esc(order.shippingLabel || 'Standard')}<br>
       ${inSendcloud() ? `<span style="color:${BRAND.mid};font-size:14px">L'ordine è già in Sendcloud tra gli ordini in arrivo, con il numero ${esc(num)}.</span>` : ''}</p>
@@ -156,7 +156,7 @@ async function messaggiFornitore(order, to) {
       const file = p && p.grafica ? allegatoDi.get(p.grafica) : '';
       return `${r.sku} — ${p ? `${p.nome} — ${p.tipo}` : r.item.name}\n  Colore: ${p ? COLORE[p.colore] || p.colore : '—'} · Taglia: ${r.item.size || '—'} · Quantità: ${r.qty}\n  Grafica: ${file || 'MANCANTE, usate il mockup e scriveteci'}${p && p.nota ? `\n  Nota: ${p.nota}` : ''}`;
     }), '',
-    `Spedire a: ${addressLines(order).join(', ') || '—'}${order.phone ? ` · Tel. ${order.phone}` : ''}`,
+    `Spedire a: ${addressLines(order).join(', ') || '—'}${order.phone ? ` · Tel. ${order.phone}` : ''}${order.customerEmail ? ` · Email ${order.customerEmail}` : ''}`,
     `Spedizione: ${express ? 'EXPRESS' : 'Standard'}`, '',
     `Per qualsiasi problema: ${OWNER_TO}`,
   ].join('\n');
@@ -191,4 +191,61 @@ async function inviaFornitore(order, to) {
   return { inviate, totale: msgs.length };
 }
 
-module.exports = { messaggiFornitore, inviaFornitore, isSupplierOn, supplierTo };
+/* ── Catalogo completo per il fornitore ─────────────────────────────
+ * Un invio una tantum (o a ogni cambio di catalogo): una sola email con il
+ * file Excel (api/_grafiche/_catalogo/sku-ikaritokyo.xlsx, generato da
+ * _src/catalogo-fornitore.py). Le grafiche non sono allegate: sono nella
+ * cartella Google Drive condivisa col fornitore, e ogni riga dell'Excel ha il
+ * link al file di quel prodotto. */
+const { PRODOTTI } = require('./sku.js');
+const DRIVE_CARTELLA = 'https://drive.google.com/drive/folders/1exiYQnCcAOmiQYXkBtC7A_dsY8yxBL79';
+
+/** L'email del catalogo: Excel in allegato, link alla cartella Drive, istruzioni. */
+async function messaggiCatalogo(to) {
+  const senza = PRODOTTI.filter((p) => !p.grafica);
+  const conNota = PRODOTTI.filter((p) => p.nota);
+  const sku = PRODOTTI.reduce((s, p) => s + p.taglie.length, 0);
+  const nGrafiche = new Set(PRODOTTI.filter((p) => p.grafica).map((p) => p.grafica)).size;
+  const p15 = 'style="font-size:15px;line-height:1.6;margin:0"';
+
+  const inner = `
+    <h1 style="font-family:${BRAND.serif};font-size:26px;line-height:1.2;margin:0 0 10px;font-weight:normal">Catalogo completo IkariTokyo</h1>
+    <p ${p15}>Buongiorno, vi mandiamo il catalogo completo di IkariTokyo da tenere come riferimento per gli ordini che vi arrivano in automatico: <b>${PRODOTTI.length} prodotti</b>, <b>${sku} SKU</b> (uno per taglia) e le <b>${nGrafiche} grafiche</b> per la stampa.</p>
+    ${label('File Excel in allegato')}
+    <p ${p15}><b>sku-ikaritokyo.xlsx</b>, con quattro fogli: «Leggimi»; «Prodotti», una riga per prodotto con le miniature del mockup e della grafica, il colore del capo, le taglie, il link alla grafica e le note; «SKU», una riga per ogni taglia; «Grafiche», l'anteprima di ogni file con i prodotti che lo usano.</p>
+    ${label('Grafiche su Google Drive')}
+    <p ${p15}>Le grafiche sono nella cartella Drive <b>IkariTokyo — Grafiche per la stampa</b>, condivisa con questo indirizzo, divise in <b>Maglie</b> e <b>Felpe</b>. Ogni file ha il nome «SKU · Maglia/Felpa · grafica», e nell'Excel la colonna «Grafica su Drive» apre direttamente il file di quel prodotto.</p>
+    <p style="margin:16px 0 0"><a href="${DRIVE_CARTELLA}" style="display:inline-block;background:${BRAND.dark};color:#fff;text-decoration:none;padding:12px 20px;font-size:14px;letter-spacing:.04em">Apri la cartella su Drive</a></p>
+    ${label('Come leggere uno SKU')}
+    <p ${p15}><b>IK-TS14-NE-M</b> = IkariTokyo · <b>TS</b> t-shirt (<b>HD</b> felpa) · <b>14</b> numero del prodotto · <b>NE</b> capo nero (<b>BI</b> bianco, <b>MA</b> marrone) · taglia <b>M</b>.<br>Lo stesso SKU è scritto nelle email degli ordini e in Sendcloud.</p>
+    ${label(`Prodotti senza file originale (${senza.length})`)}
+    <p style="font-size:15px;line-height:1.6;margin:0 0 8px">Per questi non abbiamo ancora il file di stampa: se arriva un ordine, scriveteci e ve lo mandiamo.</p>
+    <p style="font-size:14px;line-height:1.7;margin:0">${senza.map((p) => `${esc(p.sku)} — ${esc(p.nome)} (${esc(p.tipo)})`).join('<br>')}</p>
+    ${label('Note')}
+    <p style="font-size:14px;line-height:1.7;margin:0">${conNota.map((p) => `<b>${esc(p.sku)}</b> ${esc(p.nome)}: ${esc(p.nota)}`).join('<br>')}</p>
+    <p style="color:${BRAND.mid};font-size:14px;line-height:1.7;margin:32px 0 0;border-top:1px solid ${BRAND.line};padding-top:22px">
+      Per qualsiasi domanda rispondete a questa email o scrivete a <a href="mailto:${esc(OWNER_TO)}" style="color:${BRAND.red}">${esc(OWNER_TO)}</a>.</p>`;
+
+  const testo = [
+    `Catalogo completo IkariTokyo: ${PRODOTTI.length} prodotti, ${sku} SKU, ${nGrafiche} grafiche.`, '',
+    'In allegato sku-ikaritokyo.xlsx (Excel, fogli «Leggimi», «Prodotti», «SKU» e «Grafiche»).',
+    `Grafiche su Google Drive, cartella «IkariTokyo — Grafiche per la stampa» (Maglie e Felpe): ${DRIVE_CARTELLA}`,
+    'Nell\'Excel la colonna «Grafica su Drive» apre il file di ogni prodotto.', '',
+    'SKU: IK-TS14-NE-M = IkariTokyo, TS t-shirt (HD felpa), 14 numero prodotto, NE nero (BI bianco, MA marrone), taglia M.', '',
+    'Senza file originale (scriveteci se arriva un ordine):', ...senza.map((p) => `- ${p.sku} ${p.nome} (${p.tipo})`), '',
+    'Note:', ...conNota.map((p) => `- ${p.sku} ${p.nome}: ${p.nota}`), '',
+    `Per qualsiasi domanda: ${OWNER_TO}`,
+  ].join('\n');
+
+  return [{
+    to, subject: 'IkariTokyo — catalogo completo con SKU e grafiche',
+    html: emailShell(inner, `${PRODOTTI.length} prodotti, ${sku} SKU e le grafiche su Drive`), text: testo,
+    attachments: [{
+      filename: 'sku-ikaritokyo.xlsx',
+      content: await fs.readFile(path.join(DIR, '_catalogo', 'sku-ikaritokyo.xlsx')),
+      contentType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    }],
+  }];
+}
+
+module.exports = { messaggiFornitore, inviaFornitore, isSupplierOn, supplierTo, messaggiCatalogo };

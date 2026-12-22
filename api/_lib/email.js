@@ -352,7 +352,7 @@ function sampleOrder() {
     shippingCost: 590,
     shippingLabel: 'Spedizione Standard',
     customerName: 'Mario Rossi',
-    customerEmail: '',
+    customerEmail: 'mario.rossi@example.com',
     phone: '+39 333 1234567',
     shipName: 'Mario Rossi',
     address: { line1: 'Via Esempio 1', line2: '', postal_code: '20121', city: 'Milano', state: 'MI', country: 'IT' },
