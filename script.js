@@ -183,45 +183,13 @@ const galleryImages = [
   P+'hd-mikey-W.png',
 ];
 
-/* Testo alternativo per le immagini riempite da script (modal e lightbox).
-   Segue la foto mostrata: imgB è il capo steso, imgW il capo indossato. */
-function productAlt(p, src) {
-  const type = p.cat === 'hoodie' ? 'felpa' : 't-shirt';
-  const view = src && src === p.imgW ? ' indossata' : '';
-  return `${p.name} — ${type} ${p.series}${view} — IkariTokyo`;
-}
-
-/* Lightbox images (lifestyle shots — hoodie + t-shirt) */
-const lightboxImages = [
-  P+'hd-sololeveling-W.png',
-  P+'hd-goku-W.png',
-  P+'hd-luffy-W.png',
-  P+'hd-luffywanted-W.png',
-  P+'hd-zoro-W.png',
-  P+'hd-zoroblack-W.png',
-  P+'hd-akaza-W.png',
-  P+'hd-mikey-W.png',
-  P+'ts-gojo-W.png',
-  P+'ts-bakugo-W.png',
-  P+'ts-itachi-W.png',
-  P+'ts-luffy-W.png',
-  P+'ts-frieren-W.png',
-  P+'ts-rengoku-W.png',
-  P+'ts-power-W.png',
-  P+'ts-arise-W.png',
-];
-
 /* ── STATE ───────────────────────────────────────────────── */
 let cart         = JSON.parse(localStorage.getItem('ikari-cart') || '[]');
-let modalProduct = null;
-let selectedSize = null;
-let modalColor   = 'black';
 let heroSlide    = 0;
 let heroTimer    = null;
 let heroProgress = 0;
 let heroProgressTimer = null;
 let galleryIdx   = 0;
-let lightboxIdx  = 0;
 const HERO_DURATION = 5000;
 
 /* ── DOM REFS ────────────────────────────────────────────── */
@@ -246,22 +214,6 @@ const galleryImg     = $('galleryImg');
 const galleryNum     = $('galleryNum');
 const galleryNext    = $('galleryNext');
 const navLabel       = $('navLabel');
-const modalBackdrop  = $('modalBackdrop');
-const modalClose     = $('modalClose');
-const modalName      = $('modalName');
-const modalSeries    = $('modalSeries');
-const modalImg       = $('modalImg');
-const modalPrice     = $('modalPrice');
-const sizeGrid       = $('sizeGrid');
-const modalAddBtn    = $('modalAddBtn');
-const modalColorT    = $('modalColorToggle');
-const lightbox       = $('lightbox');
-const lightboxImg    = $('lightboxImg');
-const lightboxClose  = $('lightboxClose');
-const lightboxPrev   = $('lightboxPrev');
-const lightboxNext   = $('lightboxNext');
-const lightboxCounter= $('lightboxCounter');
-const toast          = $('toast');
 
 /* ── HERO SLIDESHOW ──────────────────────────────────────── */
 function initHero() {
@@ -632,13 +584,15 @@ function buildAllProducts(filter = 'all') {
   const list = filter === 'all' ? products : products.filter(p => p.cat === filter);
 
   list.forEach(p => {
-    const card = document.createElement('div');
+    // Un link vero: si apre in un'altra scheda, si copia e lo seguono i motori di ricerca.
+    const card = document.createElement('a');
     card.className = 'p-card';
+    card.href = '/product?id=' + p.id;
     const hasAlt = Boolean(p.imgW);
     card.innerHTML = `
       <div class="p-card-img-wrap">
-        <img class="p-card-img" src="${imgSrc(p.imgB)}" alt="${p.name} — Nero" loading="lazy">
-        <img class="p-card-img-alt" src="${imgSrc(hasAlt ? p.imgW : p.imgB)}" alt="${p.name}" loading="lazy">
+        <img class="p-card-img" src="${imgSrcSized(p.imgB, 600)}" alt="${p.name} — Nero" loading="lazy">
+        <img class="p-card-img-alt" src="${imgSrcSized(hasAlt ? p.imgW : p.imgB, 600)}" alt="${p.name}" loading="lazy">
         <span class="p-card-badge">${p.cat === 'hoodie' ? 'FELPA' : 'T-SHIRT'}</span>
       </div>
       <div class="p-card-info">
@@ -646,13 +600,11 @@ function buildAllProducts(filter = 'all') {
         <span class="p-card-series">${p.series}</span>
         <div class="p-card-footer">
           <span class="p-card-price">€${p.price.toLocaleString()}</span>
-          <button class="p-card-btn" aria-label="Aggiungi ${p.name}">→</button>
+          <span class="p-card-btn" aria-hidden="true">→</span>
         </div>
       </div>
     `;
 
-
-    card.addEventListener('click', () => { location.href = 'product.html?id=' + p.id; });
     allGrid.appendChild(card);
   });
 }
@@ -686,138 +638,6 @@ function initGallery() {
 function updateGalleryNum() {
   galleryNum.textContent = String(galleryIdx + 1).padStart(2, '0');
 }
-
-/* ── LIGHTBOX ────────────────────────────────────────────── */
-function openLightbox(startIdx) {
-  lightboxIdx = startIdx;
-  lightbox.classList.add('is-open');
-  document.body.style.overflow = 'hidden';
-  updateLightboxImg();
-}
-
-function closeLightbox() {
-  lightbox.classList.remove('is-open');
-  document.body.style.overflow = '';
-}
-
-function updateLightboxImg() {
-  const src = lightboxImages[lightboxIdx];
-  const shown = products.find(p => p.imgW === src || p.imgB === src);
-  lightboxImg.src = imgSrc(src);
-  lightboxImg.alt = shown ? productAlt(shown, src) : 'IkariTokyo';
-  lightboxCounter.textContent = `${lightboxIdx + 1} / ${lightboxImages.length}`;
-}
-
-lightboxClose.addEventListener('click', closeLightbox);
-lightboxPrev.addEventListener('click', () => {
-  lightboxIdx = (lightboxIdx - 1 + lightboxImages.length) % lightboxImages.length;
-  updateLightboxImg();
-});
-lightboxNext.addEventListener('click', () => {
-  lightboxIdx = (lightboxIdx + 1) % lightboxImages.length;
-  updateLightboxImg();
-});
-lightbox.addEventListener('click', e => { if (e.target === lightbox) closeLightbox(); });
-document.addEventListener('keydown', e => {
-  if (!lightbox.classList.contains('is-open')) return;
-  if (e.key === 'Escape') closeLightbox();
-  if (e.key === 'ArrowLeft') { lightboxIdx = (lightboxIdx - 1 + lightboxImages.length) % lightboxImages.length; updateLightboxImg(); }
-  if (e.key === 'ArrowRight') { lightboxIdx = (lightboxIdx + 1) % lightboxImages.length; updateLightboxImg(); }
-});
-
-/* Three-column blocks open lightbox */
-document.querySelectorAll('[data-gallery="true"]').forEach((block, i) => {
-  block.addEventListener('click', () => openLightbox(i % lightboxImages.length));
-});
-
-/* ── SIZE MODAL ──────────────────────────────────────────── */
-function openModal(product) {
-  modalProduct = product;
-  selectedSize = null;
-  modalColor   = 'black';
-
-  modalName.textContent   = product.name.toUpperCase();
-  modalSeries.textContent = product.series;
-  modalImg.src            = imgSrc(product.imgB);
-  modalImg.alt            = productAlt(product, product.imgB);
-  modalPrice.textContent  = `€${product.price.toLocaleString()}`;
-
-  // Color toggle
-  modalColorT.innerHTML = '';
-  if (product.imgW) {
-    const mkSw = (color, cls) => {
-      const btn = document.createElement('button');
-      btn.className = `p-swatch ${cls}${color === 'black' ? ' is-active' : ''}`;
-      btn.dataset.color = color;
-      btn.setAttribute('aria-label', color === 'black' ? 'Nero' : 'Bianco');
-      btn.addEventListener('click', e => {
-        e.stopPropagation();
-        modalColor = color;
-        const shot = color === 'white' ? product.imgW : product.imgB;
-        modalImg.src = imgSrc(shot);
-        modalImg.alt = productAlt(product, shot);
-        modalColorT.querySelectorAll('.p-swatch').forEach(s => s.classList.remove('is-active'));
-        btn.classList.add('is-active');
-      });
-      return btn;
-    };
-    modalColorT.appendChild(mkSw('black', 'p-swatch--black'));
-    modalColorT.appendChild(mkSw('white', 'p-swatch--white'));
-  }
-
-  // Sizes
-  sizeGrid.innerHTML = '';
-  product.sizes.forEach(size => {
-    const btn = document.createElement('button');
-    btn.className = 'size-btn';
-    btn.textContent = size;
-    btn.addEventListener('click', () => {
-      sizeGrid.querySelectorAll('.size-btn').forEach(b => b.classList.remove('is-selected'));
-      btn.classList.add('is-selected');
-      selectedSize = size;
-      modalAddBtn.disabled = false;
-      modalAddBtn.textContent = `AGGIUNGI AL CARRELLO — ${size}`;
-    });
-    sizeGrid.appendChild(btn);
-  });
-
-  modalAddBtn.disabled = true;
-  modalAddBtn.textContent = 'SELEZIONA UNA TAGLIA';
-  modalBackdrop.classList.add('is-open');
-  document.body.style.overflow = 'hidden';
-}
-
-function closeModal() {
-  modalBackdrop.classList.remove('is-open');
-  document.body.style.overflow = '';
-  modalProduct = null;
-  selectedSize = null;
-}
-
-modalClose.addEventListener('click', closeModal);
-modalBackdrop.addEventListener('click', e => { if (e.target === modalBackdrop) closeModal(); });
-
-modalAddBtn.addEventListener('click', () => {
-  if (!selectedSize || !modalProduct) return;
-  const colorLabel = modalColor === 'white' ? 'Bianco' : 'Nero';
-  const cartImg = imgSrc(modalColor === 'white' && modalProduct.imgW ? modalProduct.imgW : modalProduct.imgB);
-
-  const existingIdx = cart.findIndex(
-    item => item.id === modalProduct.id && item.size === selectedSize && item.color === colorLabel
-  );
-  if (existingIdx > -1) {
-    cart[existingIdx].qty += 1;
-  } else {
-    cart.push({ id: modalProduct.id, name: modalProduct.name, series: modalProduct.series,
-      price: modalProduct.price, size: selectedSize, color: colorLabel, img: cartImg, qty: 1 });
-  }
-
-  saveCart();
-  renderCart();
-  closeModal();
-  showToast(`${modalProduct.name.toUpperCase()} (${selectedSize}) aggiunto!`);
-  openCart();
-});
 
 /* ── CART ────────────────────────────────────────────────── */
 function openCart() {
@@ -871,15 +691,6 @@ function renderCart() {
 }
 
 function saveCart() { localStorage.setItem('ikari-cart', JSON.stringify(cart)); }
-
-/* ── TOAST ───────────────────────────────────────────────── */
-let toastTimer = null;
-function showToast(msg) {
-  toast.textContent = msg;
-  toast.classList.add('is-visible');
-  clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => toast.classList.remove('is-visible'), 2800);
-}
 
 /* ── NAV SCROLL & SECTION LABELS ────────────────────────── */
 const sectionLabels = {
