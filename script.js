@@ -610,7 +610,7 @@ function buildAllProducts(filter = 'all') {
 }
 
 /* ── FILTER TABS ─────────────────────────────────────────── */
-filterTabs.addEventListener('click', e => {
+filterTabs?.addEventListener('click', e => {
   const tab = e.target.closest('.filter-tab');
   if (!tab) return;
   document.querySelectorAll('.filter-tab').forEach(t => { t.classList.remove('is-active'); t.setAttribute('aria-selected','false'); });
@@ -706,8 +706,14 @@ function initIntersectionObserver() {
   const sections = document.querySelectorAll('[data-section]');
   const observer = new IntersectionObserver(entries => {
     entries.forEach(entry => {
-      if (!entry.isIntersecting) return;
       const id = entry.target.dataset.section;
+      // Fuori dalla home l'hero è l'unica sezione osservata: uscendone, la barra
+      // deve tornare leggibile sui fondi chiari.
+      if (!isHome && id === 'hero' && entry.intersectionRatio < 0.35) {
+        document.body.classList.remove('hero-active');
+        return;
+      }
+      if (!entry.isIntersecting) return;
       // Nav color switch
       if (id === 'hero') {
         document.body.classList.add('hero-active');
@@ -715,7 +721,7 @@ function initIntersectionObserver() {
         document.body.classList.remove('hero-active');
       }
       // Center label
-      if (navLabel && sectionLabels[id]) {
+      if (isHome && navLabel && sectionLabels[id]) { // solo in home: altrove resta il titolo della pagina
         navLabel.textContent = sectionLabels[id];
       }
     });
@@ -809,10 +815,14 @@ function initAnimations() {
 })();
 
 /* ── INIT ────────────────────────────────────────────────── */
-initHero();
-buildFeaturedTrack();
-buildAllProducts();
-initGallery();
+// about.html usa questo stesso file ma non ha hero, vetrina, griglia e galleria.
+const isHome = Boolean(allGrid);
+if (isHome) {
+  initHero();
+  buildFeaturedTrack();
+  buildAllProducts();
+  initGallery();
+}
 renderCart();
 initIntersectionObserver();
 initAnimations();
