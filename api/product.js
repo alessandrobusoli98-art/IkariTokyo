@@ -140,9 +140,12 @@ module.exports = (req, res) => {
   // Sotto il nome della serie, il link alla sua pagina collezione (se esiste).
   const serie = product ? serieDi(product) : null;
   const link = serie ? `<a class="prod-serie-link" href="/collezioni/${serie.slug}">Tutti i capi ${esc(serie.nome)}</a>` : '';
+  // I 180 g/m² valgono per le t-shirt: per le felpe manca una fonte del fornitore.
+  const grammatura = product && product.cat === 'hoodie' ? '' : 'Grammatura: 180 g/m²<br>';
   const html = TEMPLATE
     .replace(/<title>[\s\S]*?<\/title>/, () => head)
-    .replace('<!-- COLLEZIONE -->', () => link);
+    .replace('<!-- COLLEZIONE -->', () => link)
+    .replace('<!-- GRAMMATURA -->', () => grammatura);
 
   res.setHeader('Content-Type', 'text/html; charset=utf-8');
   res.setHeader('Cache-Control', 'public, s-maxage=86400, stale-while-revalidate=604800');
