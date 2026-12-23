@@ -183,10 +183,12 @@ const galleryImages = [
   P+'hd-mikey-W.png',
 ];
 
-/* Testo alternativo per le immagini riempite da script (modal e lightbox) */
-function productAlt(p) {
+/* Testo alternativo per le immagini riempite da script (modal e lightbox).
+   Segue la foto mostrata: imgB è il capo steso, imgW il capo indossato. */
+function productAlt(p, src) {
   const type = p.cat === 'hoodie' ? 'felpa' : 't-shirt';
-  return `${p.name} — ${type} ${p.series} — IkariTokyo`;
+  const view = src && src === p.imgW ? ' indossata' : '';
+  return `${p.name} — ${type} ${p.series}${view} — IkariTokyo`;
 }
 
 /* Lightbox images (lifestyle shots — hoodie + t-shirt) */
@@ -702,7 +704,7 @@ function updateLightboxImg() {
   const src = lightboxImages[lightboxIdx];
   const shown = products.find(p => p.imgW === src || p.imgB === src);
   lightboxImg.src = imgSrc(src);
-  lightboxImg.alt = shown ? productAlt(shown) : 'IkariTokyo';
+  lightboxImg.alt = shown ? productAlt(shown, src) : 'IkariTokyo';
   lightboxCounter.textContent = `${lightboxIdx + 1} / ${lightboxImages.length}`;
 }
 
@@ -737,7 +739,7 @@ function openModal(product) {
   modalName.textContent   = product.name.toUpperCase();
   modalSeries.textContent = product.series;
   modalImg.src            = imgSrc(product.imgB);
-  modalImg.alt            = productAlt(product);
+  modalImg.alt            = productAlt(product, product.imgB);
   modalPrice.textContent  = `€${product.price.toLocaleString()}`;
 
   // Color toggle
@@ -751,7 +753,9 @@ function openModal(product) {
       btn.addEventListener('click', e => {
         e.stopPropagation();
         modalColor = color;
-        modalImg.src = imgSrc(color === 'white' ? product.imgW : product.imgB);
+        const shot = color === 'white' ? product.imgW : product.imgB;
+        modalImg.src = imgSrc(shot);
+        modalImg.alt = productAlt(product, shot);
         modalColorT.querySelectorAll('.p-swatch').forEach(s => s.classList.remove('is-active'));
         btn.classList.add('is-active');
       });

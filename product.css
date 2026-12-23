@@ -541,3 +541,7 @@ html.dark .prod-add-btn:disabled {
   .prod-series { font-size: 10px; margin-bottom: 16px; }
   .prod-size-drawer.is-open { padding: 16px 16px 10px; }
 }
+
+/* Link alla collezione della serie, sotto il nome del prodotto */
+.prod-serie-link { display: inline-block; margin: -16px 0 28px; font-size: 12px; text-decoration: underline; text-underline-offset: 3px; }
+.prod-serie-link:hover { color: var(--red); }

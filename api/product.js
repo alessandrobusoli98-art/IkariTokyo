@@ -10,6 +10,7 @@
  */
 const products = require('./products.data.js');
 const TEMPLATE = require('./product.template.js');
+const { serieDi } = require('./_lib/collezioni.js');
 
 const SITE = 'https://www.ikaritokyo.it';
 
@@ -136,7 +137,12 @@ module.exports = (req, res) => {
   const head = product ? headForProduct(product) : headForCatalog();
 
   // Replace the first (template) <title> with the generated head block.
-  const html = TEMPLATE.replace(/<title>[\s\S]*?<\/title>/, head);
+  // Sotto il nome della serie, il link alla sua pagina collezione (se esiste).
+  const serie = product ? serieDi(product) : null;
+  const link = serie ? `<a class="prod-serie-link" href="/collezioni/${serie.slug}">Tutti i capi ${esc(serie.nome)}</a>` : '';
+  const html = TEMPLATE
+    .replace(/<title>[\s\S]*?<\/title>/, () => head)
+    .replace('<!-- COLLEZIONE -->', () => link);
 
   res.setHeader('Content-Type', 'text/html; charset=utf-8');
   res.setHeader('Cache-Control', 'public, s-maxage=86400, stale-while-revalidate=604800');

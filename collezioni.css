@@ -1,0 +1,52 @@
+/* ── PAGINE COLLEZIONE (/collezioni, /collezioni/<slug>) ── */
+.coll-pagina { background: var(--white); color: var(--dark); padding: 120px 36px 96px; min-height: 80vh; }
+.coll-dentro { max-width: 1280px; margin: 0 auto; }
+
+.coll-briciole { font-size: 11px; letter-spacing: 0.06em; color: var(--mid); margin-bottom: 28px; }
+.coll-briciole a:hover { color: var(--red); }
+
+.coll-titolo {
+  font-family: "PPEditorialNew", Arial, sans-serif;
+  font-size: clamp(38px, 6vw, 84px);
+  font-weight: 700;
+  letter-spacing: -0.03em;
+  line-height: 1;
+  text-wrap: balance;
+  margin: 0 0 28px;
+}
+.coll-intro { max-width: 68ch; }
+.coll-intro p { font-size: 15px; line-height: 1.7; margin: 0 0 14px; }
+.coll-intro a, .coll-dati a, .coll-altre-serie a { text-decoration: underline; text-underline-offset: 3px; }
+.coll-intro a:hover, .coll-dati a:hover, .coll-altre-serie a:hover { color: var(--red); }
+
+.coll-dati { display: flex; flex-wrap: wrap; gap: 20px 48px; margin: 32px 0 0; padding: 20px 0; border-block: 1px solid var(--light); }
+.coll-dati dt, .coll-altre-serie dt { font-size: 11px; color: var(--mid); margin-bottom: 4px; }
+.coll-dati dd { font-size: 14px; margin: 0; }
+
+.coll-sezione { margin-top: 64px; }
+.coll-h2 { font-size: 20px; font-weight: 700; letter-spacing: -0.01em; margin: 0 0 20px; }
+.coll-pagina h3.p-card-name { margin: 0; }
+.coll-pagina a:focus-visible { outline: 2px solid var(--red); outline-offset: 3px; }
+
+.coll-nota { max-width: 68ch; margin: 64px 0 0; font-size: 13px; line-height: 1.7; color: var(--mid); }
+.coll-altre { margin-top: 48px; }
+
+/* Link ad altre collezioni: qui e nella home, sotto i filtri */
+.coll-legami { display: flex; flex-wrap: wrap; gap: 8px; list-style: none; margin: 0; padding: 0; }
+.coll-legami a { display: inline-block; padding: 10px 16px; font-size: 12px; border: 1px solid var(--light); transition: border-color 150ms, color 150ms; }
+.coll-legami a:hover { border-color: var(--red); color: var(--red); }
+
+.coll-indice { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--light); }
+.coll-indice a { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; padding: 18px 0; border-bottom: 1px solid var(--light); transition: color 150ms; }
+.coll-indice a:hover { color: var(--red); }
+.coll-voce-nome { font-family: "PPEditorialNew", Arial, sans-serif; font-size: clamp(22px, 3vw, 36px); font-weight: 700; letter-spacing: -0.02em; line-height: 1.1; }
+.coll-voce-dati { font-size: 12px; color: var(--mid); white-space: nowrap; }
+
+.coll-altre-serie { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 28px 32px; margin: 0; }
+.coll-altre-serie dd { margin: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 6px; font-size: 14px; }
+
+@media (max-width: 768px) {
+  .coll-pagina { padding: 96px 16px 64px; }
+  .coll-dati { gap: 16px 32px; }
+  .coll-sezione { margin-top: 48px; }
+}

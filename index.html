@@ -192,9 +192,9 @@
   <!-- ══ HERO SLIDESHOW ════════════════════════════════════ -->
   <section class="hero" id="hero" data-section="hero">
     <div class="hero-slides" id="heroSlides">
-      <!-- Real <img> for the opening frame. As a CSS background this image was
+      <!-- Real image element for the opening frame. As a CSS background this image was
            never taken as an LCP candidate, so the metric latched onto the first
-           slide change instead and reported ~5.5s. An <img> is a first-class
+           slide change instead and reported ~5.5s. An image element is a first-class
            candidate: it is preloaded in <head>, paints immediately, and later
            slides are the same size so none of them displaces it. -->
       <picture>
@@ -289,6 +289,25 @@
           <button class="filter-tab" data-filter="hoodie">FELPE</button>
         </div>
       </div>
+      <nav class="serie-nav" aria-label="Collezioni per serie e personaggio">
+        <ul class="serie-links">
+          <!-- collezioni:inizio (generato da npm run seo) -->
+          <li><a href="/collezioni/one-piece">One Piece</a></li>
+          <li><a href="/collezioni/demon-slayer">Demon Slayer</a></li>
+          <li><a href="/collezioni/jujutsu-kaisen">Jujutsu Kaisen</a></li>
+          <li><a href="/collezioni/my-hero-academia">My Hero Academia</a></li>
+          <li><a href="/collezioni/chainsaw-man">Chainsaw Man</a></li>
+          <li><a href="/collezioni/naruto">Naruto</a></li>
+          <li><a href="/collezioni/dragon-ball">Dragon Ball</a></li>
+          <li><a href="/collezioni/solo-leveling">Solo Leveling</a></li>
+          <li><a href="/collezioni/zoro">Zoro</a></li>
+          <li><a href="/collezioni/luffy">Luffy</a></li>
+          <li><a href="/collezioni/gojo">Gojo Satoru</a></li>
+          <li><a href="/collezioni/deku">Deku</a></li>
+          <li><a href="/collezioni/akaza">Akaza</a></li>
+          <!-- collezioni:fine -->
+        </ul>
+      </nav>
       <div class="all-products-grid" id="allProductsGrid">
         <!-- injected by JS -->
       </div>
@@ -311,6 +330,7 @@
         <h4>INDICE DEL SITO</h4>
         <a href="#prodotti">ACQUISTA ORA</a>
         <a href="index.html">HOME</a>
+        <a href="/collezioni">COLLEZIONI</a>
         <a href="about.html">CHI SIAMO</a>
         <a href="#">CONTATTACI</a>
       </div>
