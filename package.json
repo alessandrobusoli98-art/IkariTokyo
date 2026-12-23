@@ -2,6 +2,10 @@
   "name": "ikaritokyo",
   "version": "1.0.0",
   "private": true,
+  "scripts": {
+    "seo": "node _src/genera-seo.js",
+    "seo:check": "node _src/genera-seo.js --check"
+  },
   "dependencies": {
     "@vercel/analytics": "^2.0.1",
     "@vercel/speed-insights": "^2.0.0",

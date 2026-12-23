@@ -14,7 +14,9 @@
     { "source": "/product.html", "destination": "/product", "permanent": true }
   ],
   "rewrites": [
-    { "source": "/product", "destination": "/api/product" }
+    { "source": "/product", "destination": "/api/product" },
+    { "source": "/collezioni", "destination": "/api/collezioni" },
+    { "source": "/collezioni/:slug", "destination": "/api/collezioni?slug=:slug" }
   ],
   "headers": [
     {
